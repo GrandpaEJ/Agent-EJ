@@ -61,6 +61,25 @@ The entire pipeline runs **in-process** — no `apktool`, no `jarsigner`, no she
 
 The same binary also has read-only ELF inspection, native APK verification, DEX statistics/cross-references/diffs, safe ZIP tools, and process/device CPU-RAM sampling. See **[docs/NATIVE_RE_TOOLS.md](docs/NATIVE_RE_TOOLS.md)** for exact flags, output fields, caps and the v1-CMS caveat.
 
+### MT-style file, app and system tools
+
+EJ Manager and the CLI share native C implementations for workflows commonly
+done in MT Manager. The limits are part of the contract:
+
+| Area | Available | Limits |
+|---|---|---|
+| **File manager** | Dual pane, per-pane tabs, bookmarks, hidden/sort/grid/thumbnails, pane swap, storage stats | Local storage only; no privileged root/system-partition browsing or R/W mount |
+| **Archives** | ZIP32 read/write/align; TAR/TAR.GZ/GZIP read/write; safe extraction | No RAR/7Z/XZ/BZIP2, password/AES or ZIP64; ZIP extraction capped at 256 MiB per entry |
+| **File utilities** | MD5/SHA-1/SHA-256/CRC32, batch rename, chmod/chown, duplicate finder, disk usage, split/join | Reading or changing foreign app files needs root |
+| **App manager** | User/system apps, search/sort, directory backup **and `.apks` bundle**, system uninstall prompt, `su` freeze/clear/force-stop, permission list, root component toggles, signer SHA-256 | `.apks` has no `toc.pb` and is not bundletool-signed; no OBB handling, ABI filtering or work profiles |
+| **Split install** | Folder or `.apks`/`.xapk`/`.zip` via PackageInstaller | Platform signature checks; no downgrade/rollback UI |
+| **Viewers** | In-app audio/video (`MediaPlayer`/`VideoView`) and paged PDF (`PdfRenderer`); archive entries cached | Device codecs only; no playlist/background media, PDF text search, annotations or encrypted PDFs |
+| **APK extras** | Raster icon replacement, anti-split merge, sigkill, ARSC translation, zipalign, native verify | Adaptive XML/`roundIcon` not rewritten; v1 CMS signature not cryptographically verified |
+| **System** | Diagnostics, process manager, PTY terminal with optional `su` root attempt, logcat, LAN FTP server and passive FTP client | No root file browser/mount R/W; other-UID `/proc` and Android 13+ logcat limits; FTP is plaintext; no TLS/SFTP; the client is passive-only |
+
+Full per-area status and the explicit gaps are in
+**[docs/MT_PARITY.md](docs/MT_PARITY.md)**.
+
 ### Autonomous AI Orchestration
 - **Dynamic Skill Engine** — register new tools at runtime by dropping a JSON schema (`skills/<name>.json`) and an executable script into `skills/`, no recompilation needed.
 - **Persistent memory (RAG)** — lightweight file-based keyword store for long-term fact recall (`memorize` / `recall`).
@@ -272,6 +291,7 @@ Measured against real APKs (not synthetic fixtures), with wall-clock and peak RS
 | [docs/ARSC_INTERNALS.md](docs/ARSC_INTERNALS.md) | `resources.arsc` format and recompilation internals |
 | [docs/APK_SIGNER.md](docs/APK_SIGNER.md) | JAR v1 / APK Signature Scheme v2/v3 signing internals |
 | [docs/NATIVE_RE_TOOLS.md](docs/NATIVE_RE_TOOLS.md) | ELF analysis, APK verification, DEX xref/diff, safe ZIP tools, CPU-RAM measurement, fuzzing status |
+| [docs/MT_PARITY.md](docs/MT_PARITY.md) | Honest MT Manager parity matrix — file manager, archives, app manager, split install, APK/DEX, system tools and gaps |
 | [docs/CLI_TOOLS_GUIDE.md](docs/CLI_TOOLS_GUIDE.md) | Full CLI tool reference (ADB, APK, ZIP, RE utilities) |
 | [docs/AGENT_CORE.md](docs/AGENT_CORE.md) | AI agent loop, skills engine, memory, sessions |
 | [CHANGELOG.md](CHANGELOG.md) | Full release history, including every bug found/fixed during stress-testing |

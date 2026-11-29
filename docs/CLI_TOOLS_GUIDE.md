@@ -45,7 +45,7 @@ Runs a recursive `grep` for a content pattern inside a directory or file.
 ### `run_command`
 Executes a raw shell command. (Requires sandbox/safety checks depending on environment).
 ```bash
-./agent-ej tool run_command cmd="ls -la /tmp"
+./agent-ej tool run_command command="ls -la /tmp"
 ```
 
 ### Dynamic skills
@@ -61,7 +61,7 @@ schemas currently loaded from `skills/`, then call a skill by that name.
 ### `download_file`
 Downloads a file from a URL to the local filesystem.
 ```bash
-./agent-ej tool download_file url="https://example.com/file.zip" path="/tmp/file.zip"
+./agent-ej tool download_file url="https://example.com/file.zip" dest="/tmp/file.zip"
 ```
 
 ---
@@ -79,7 +79,7 @@ Lists all connected Android devices/emulators.
 ### `adb_shell`
 Executes a shell command directly on the connected Android device.
 ```bash
-./agent-ej tool adb_shell cmd="dumpsys battery"
+./agent-ej tool adb_shell command="dumpsys battery"
 ```
 
 ### `adb_push` / `adb_pull`
@@ -92,7 +92,7 @@ Transfers files to and from the Android device.
 ### `adb_install` / `adb_uninstall`
 Installs or uninstalls an APK on the device.
 ```bash
-./agent-ej tool adb_install path="/tmp/app.apk"
+./agent-ej tool adb_install apk_path="/tmp/app.apk"
 ./agent-ej tool adb_uninstall package="com.example.app"
 ```
 
@@ -121,8 +121,8 @@ Provides a structural overview of the APK without extracting it fully to disk.
 ### `read_axml` / `axml_assemble`
 Decodes binary `AndroidManifest.xml` into readable XML, or compiles standard XML back into binary.
 ```bash
-./agent-ej tool read_axml path="AndroidManifest.xml" out_dir="/tmp/"
-./agent-ej tool axml_assemble in_xml="AndroidManifest.xml" out_bin="OutManifest.xml"
+./agent-ej tool read_axml path="AndroidManifest.xml"
+./agent-ej tool axml_assemble src="AndroidManifest.xml" out="OutManifest.xml"
 ```
 
 ### `disasm_dex` / `smali_assemble` / `read_dex`
@@ -135,7 +135,7 @@ Raw DEX-to-Smali and Smali-to-DEX operations.
 ### `resign_apk`
 Signs an existing ZIP/APK file natively.
 ```bash
-./agent-ej tool resign_apk path="app.apk" key="key.pem" cert="cert.pem"
+./agent-ej tool resign_apk path="app.apk" scheme="v1,v2,v3"
 ```
 
 ### `zipalign`
@@ -284,3 +284,177 @@ inside the escaped `details` string of the outer log object.
 EJ_METRICS=1 ./agent-ej tool elf_info path="libfoo.so" >/dev/null
 tail -1 agent-ej.log
 ```
+
+---
+
+## 7. MT-parity Tools (archives, files, processes, terminal, FTP, icons)
+
+These 21 tools are registered in `src/tools/tool_exec_ext.c` alongside the
+native RE tools. `./agent-ej tools` is the authoritative list; if a newly added
+name such as `ftp_client` is missing, the binary is older than the source and
+should be rebuilt. Most return a JSON object with `status` (`0` success,
+`-1`/`1` failure, depending on the module); parse the JSON rather than relying
+only on the exit code.
+
+### Archives — `archive_*`
+
+`archive_list`, `archive_extract` and `archive_create` detect ZIP, TAR and
+GZIP by content, not by extension. `archive_create` writes TAR or TAR.GZ;
+use `zip_create` for ZIP. GZIP is a single stream and is listed as one synthetic
+`<name>.out` entry, so decompress a `.tar.gz` before listing the TAR.
+
+```bash
+# Deterministic TAR / TAR.GZ (the .tar.gz extension enables gzip)
+./agent-ej tool archive_create dir="/tmp/tree" out="/tmp/tree.tar"
+./agent-ej tool archive_create dir="/tmp/tree" out="/tmp/tree.tar.gz"
+
+# List a TAR (or a ZIP) entry by entry
+./agent-ej tool archive_list path="/tmp/tree.tar"
+./agent-ej tool archive_list path="/tmp/app.zip"
+
+# A .tar.gz is one GZIP stream: decompress, then list the TAR
+./agent-ej tool gzip_decompress path="/tmp/tree.tar.gz" out="/tmp/tree.tar"
+./agent-ej tool archive_list path="/tmp/tree.tar"
+
+# Safe extraction (unsafe paths are skipped and counted)
+./agent-ej tool archive_extract path="/tmp/tree.tar" out="/tmp/tree_out" overwrite=1
+```
+
+Caps: TAR members and GZIP streams are capped at **1 GiB**; ZIP extraction
+keeps its **256 MiB per-entry** cap. RAR, 7Z, XZ, BZIP2, password/AES archives
+and ZIP64 are not supported.
+
+### GZIP — `gzip_*`
+
+```bash
+./agent-ej tool gzip_compress path="/tmp/data.bin" out="/tmp/data.bin.gz" overwrite=1
+./agent-ej tool gzip_decompress path="/tmp/data.bin.gz" out="/tmp/data.out" overwrite=1
+./agent-ej tool gzip_decompress path="/tmp/big.gz" out="/tmp/big.out" max_out=268435456
+```
+
+`gzip_decompress` accepts concatenated members and validates each member's
+CRC-32 and ISIZE. `max_out=0` or an omitted value means 1 GiB.
+
+### File utilities — hashes, rename, permissions, duplicates, usage, split/join
+
+```bash
+# Streaming MD5 + SHA-1 + SHA-256 + CRC-32
+./agent-ej tool hash_file path="/sdcard/Download/app.apk" algo=all
+
+# Dry-run first; prefix/suffix wrap the stem and keep the extension last.
+# %d/%0Nd expands in either field.
+./agent-ej tool batch_rename dir="/sdcard/Download" pattern="IMG_" replacement="photo_" \
+    prefix="trip_%03d_" suffix="_edited" start=1 dry_run=1
+
+# Octal mode; symlinks are never followed. 755, 0755 and 07777 are accepted.
+# 0644 is still misparsed by the CLI argument layer (use 644). For a recursive
+# directory change use a mode with execute (700/755), or the walk cannot descend.
+./agent-ej tool chmod_path path="/sdcard/Download/script.sh" mode=755
+./agent-ej tool chmod_path path="/sdcard/Download/script.sh" mode=0755
+./agent-ej tool chmod_path path="/sdcard/Download/tree" mode=700 recursive=1
+
+# Numeric uid/gid; -1 keeps an id. Foreign owners need root.
+./agent-ej tool chown_path path="/sdcard/Download/file" uid=1000 gid=1000
+./agent-ej tool chown_path path="/sdcard/Download/tree" uid=1000 gid=1000 recursive=1
+
+# Byte-identical duplicate groups (size first, then SHA-256)
+./agent-ej tool find_duplicates root="/sdcard/Download" min_size=1048576
+
+# Apparent-size usage and the largest entries
+./agent-ej tool disk_usage root="/sdcard/Download" depth=2 limit=20
+
+# Streaming split into <prefix>.partNNN, then join
+./agent-ej tool split_file path="/sdcard/Download/big.zip" out_prefix="/sdcard/Download/big.zip" chunk_size=1048576
+./agent-ej tool join_file prefix="/sdcard/Download/big.zip" out="/sdcard/Download/big.joined" parts=4
+```
+
+Split parts are named `.part001`, `.part002`, … and neither split nor join
+overwrites existing output. `find_duplicates` skips symlinks and hard-link
+repeats and keeps at most 200,000 candidates. In `batch_rename`, `prefix` and
+`suffix` wrap the stem and the extension stays last: `a.txt` with prefix
+`pre_` and suffix `_x` becomes `pre_a_x.txt`; `b.tar.gz` becomes
+`pre_b.tar_x.gz`.
+
+### Processes — `proc_*`
+
+```bash
+./agent-ej tool proc_list sort=rss limit=20
+./agent-ej tool proc_list filter="chrome" limit=50
+./agent-ej tool proc_info pid=1234
+
+# signal 0 only probes existence; 15 is SIGTERM, 9 is SIGKILL
+./agent-ej tool proc_kill pid=1234 signal=0
+./agent-ej tool proc_kill pid=1234 signal=15
+```
+
+`proc_list` sorts by `rss`, `cpu` or `pid` and clamps `limit` to 1–1000.
+`proc_kill` refuses the caller and, without `force=1`, pid 1. Other UIDs'
+`/proc` entries are often hidden on Android without root.
+
+### Terminal — `term_exec`
+
+```bash
+./agent-ej tool term_exec command="uname -a; tty" timeout_ms=5000
+```
+
+Runs on a real PTY and returns combined stdout/stderr, `exit_code` and timeout
+status. `timeout_ms` is 1–120000 (default 15000); status `124` means timeout and
+status `1` means the engine failed. The CLI runs as the agent UID; the Android
+Terminal screen adds a separate optional `/system/bin/su` ROOT toggle.
+
+### FTP server — `ftp_serve`
+
+```bash
+./agent-ej tool ftp_serve root="/sdcard/Download" port=2121 duration_ms=30000 read_only=1
+./agent-ej tool ftp_serve root="/sdcard/Download" port=0 user="ej" pass="secret" max_clients=4
+```
+
+Starts a plain FTP server, blocks for `duration_ms` (1–60000, default 5000),
+then returns JSON with the bound port and URL. `port=0` picks an ephemeral
+port; `user` empty or omitted means anonymous. **No TLS/FTPS or encryption**:
+credentials and files cross the LAN in plaintext. The server lives only for the
+call (CLI) or the app process (Android).
+
+### FTP client — `ftp_client`
+
+```bash
+# Print the working directory and list a remote folder
+./agent-ej tool ftp_client action=pwd host="192.168.1.10" port=21
+./agent-ej tool ftp_client action=list host="192.168.1.10" port=21 remote="/pub"
+
+# Download a file (local target is replaced atomically on success)
+./agent-ej tool ftp_client action=get host="192.168.1.10" port=21 \
+    user="ej" pass="secret" remote="/pub/app.apk" local="/sdcard/Download/app.apk"
+
+# Upload, then rename, make a folder and delete
+./agent-ej tool ftp_client action=put host="192.168.1.10" port=21 \
+    local="/sdcard/Download/up.txt" remote="/upload/up.txt"
+./agent-ej tool ftp_client action=rename host="192.168.1.10" port=21 remote="/upload/up.txt" to="/upload/done.txt"
+./agent-ej tool ftp_client action=mkdir host="192.168.1.10" port=21 remote="/upload/archive"
+./agent-ej tool ftp_client action=delete host="192.168.1.10" port=21 remote="/upload/done.txt"
+```
+
+Actions: `list`, `get`, `put`, `delete`, `rename`, `mkdir`, `pwd`. `port`
+defaults to **2121**; pass `port=21` for a standard FTP server. The client is
+**plaintext and passive-only** (EPSV first, then PASV); there is no TLS/FTPS,
+SFTP, active PORT mode, NAT traversal or recursive transfer. Local and remote
+paths are supplied by the caller. `get` writes a temp file and renames it after
+a 2xx completion, replacing an existing local file. If `LIST` is refused the
+client falls back to `NLST`, where sizes are unknown.
+
+### APK launcher icon — `apk_icon_*`
+
+```bash
+./agent-ej tool apk_icon_list path="/sdcard/Download/app.apk"
+./agent-ej tool apk_icon_replace path="/sdcard/Download/app.apk" \
+    png="/sdcard/Download/icon.png" out="/sdcard/Download/app_icon.apk"
+
+# Replace one specific raster entry, and sign with a private key
+./agent-ej tool apk_icon_replace path="app.apk" png="icon.png" out="app_icon.apk" \
+    entry="res/mipmap-xxhdpi-v4/ic_launcher.png" key="testkey.pem"
+```
+
+Only **raster** launcher icons are replaceable. Adaptive-icon XML entries and
+`android:roundIcon` are listed but not rewritten. Old v1/v2/v3 signatures are
+removed; without `key=` the output is unsigned, and with a key it is re-signed
+(the built-in certificate is used when `cert=` is omitted).

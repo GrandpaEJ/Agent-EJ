@@ -23,6 +23,13 @@ agent-ej/
 │   ├── sysinfo.h            # Device-wide /proc memory/CPU/load API
 │   ├── arena.h              # Bump allocator (64 KiB blocks, marks, TLS)
 │   ├── mmap_file.h          # Read-only file mapping wrapper
+│   ├── archive.h            # TAR/GZIP read/write, safe extraction, 1 GiB caps
+│   ├── fileutil.h           # Streaming hashes, batch rename, perms, dupes, split/join
+│   ├── procman.h            # /proc process listing, detail and signal API
+│   ├── term.h               # PTY shell/command engine (fork/exec, resize, timeout)
+│   ├── ftp_server.h         # Minimal plaintext FTP server (PASV/EPSV/PORT)
+│   ├── ftp_client.h         # Passive plaintext FTP client (EPSV/PASV)
+│   ├── apk_icon.h           # Launcher-icon resolution and raster replacement
 │   └── crypto.h             # Hashes (SHA1, SHA256) and signatures
 │
 ├── src/
@@ -33,17 +40,32 @@ agent-ej/
 │   │   ├── metrics.c        # Process metrics (/proc + getrusage)
 │   │   ├── sysinfo.c        # Device /proc sampling
 │   │   ├── arena.c          # Arena/bump allocator
-│   │   └── mmap_file.c      # MAP_PRIVATE file mapping
+│   │   ├── mmap_file.c      # MAP_PRIVATE file mapping
+│   │   ├── fileutil.c       # Directory walk, usage, split/join
+│   │   ├── fileutil_hash.c  # Streaming MD5/SHA-1/SHA-256/CRC-32
+│   │   ├── fileutil_rename.c # Batch rename planning and apply
+│   │   ├── fileutil_scan.c  # Duplicate finder and disk usage
+│   │   ├── md5.c            # MD5 primitive for file utilities
+│   │   ├── procman.c        # /proc listing/detail and signal helpers
+│   │   └── term.c           # PTY fork/exec, resize, timeout, reaping
 │   │
 │   ├── net/                 # Networking interfaces
 │   │   ├── http.c           # Free Pollinations API / HTTP integration
-│   │   └── telegram.c       # Long-polling Telegram daemon
+│   │   ├── telegram.c       # Long-polling Telegram daemon
+│   │   ├── ftp_server.c     # FTP control loop and server lifecycle
+│   │   ├── ftp_server_cmd.c # USER/PASS/PASV/EPSV/PORT/LIST/RETR/STOR...
+│   │   ├── ftp_server_data.c # Data-channel transfer
+│   │   ├── ftp_server_fs.c  # Path sandbox and file operations
+│   │   ├── ftp_server_socket.c # Listener/socket helpers
+│   │   ├── ftp_client.c     # Control connection, login and reply parsing
+│   │   ├── ftp_client_cmd.c # LIST/CWD/PWD/DELE/RNFR/RNTO/MKD/STOR/RETR
+│   │   └── ftp_client_data.c # EPSV/PASV data-channel transfers
 │   │
 │   ├── tools/               # Agent tools (POSIX wrapper scripts & internal functions)
 │   │   ├── tool_dispatch.c  # Main dispatch, ELF/ZIP/DEX/verify/sysinfo extension hook
-│   │   ├── tool_exec_ext.c  # Extension registry (elf_*, zip_*, dex_*, verify_apk, sysinfo)
+│   │   ├── tool_exec_ext.c  # Extension registry (ELF/ZIP/DEX, verify, sysinfo, MT-parity tools)
 │   │   ├── tool_schema_core.c # Core tool schemas
-│   │   ├── tool_schema_extra.c # Extension tool schemas
+│   │   ├── tool_schema_extra.c # Extension tool schemas (incl. the 21 MT-parity tools)
 │   │   ├── tool_elf.c       # elf_info/elf_symbols/elf_needed
 │   │   ├── tool_elf_util.c  # ELF input, JSON helpers, strings scanner
 │   │   ├── tool_zip.c       # zip_list/info/extract/create/test
@@ -54,9 +76,17 @@ agent-ej/
 │   │   ├── tool_metrics.c   # EJ_METRICS per-tool log line
 │   │   ├── tool_fs.c        # File read, write, delete, search functions
 │   │   ├── tool_sys.c       # Subprocess running and terminal commands
-│   │   └── tool_net.c       # Curl downloads and external integration
+│   │   ├── tool_net.c       # Curl downloads and external integration
+│   │   ├── tool_archive.c   # archive_* and gzip_* (5 tools)
+│   │   ├── tool_fileutil.c  # hash/rename/chmod/chown/dupes/usage/split/join (8)
+│   │   ├── tool_procman.c   # proc_list/proc_info/proc_kill (3)
+│   │   ├── tool_term.c      # term_exec (1)
+│   │   ├── tool_ftp.c       # ftp_serve (1)
+│   │   ├── tool_ftp_client.c # ftp_client (1)
+│   │   └── tool_apk_icon.c  # apk_icon_list/apk_icon_replace (2)
 │   │
 │   ├── formats/             # General binary format parsing/writing
+│   │   ├── archive/         # TAR (ustar/PAX/GNU) + GZIP read/write, safe extract
 │   │   ├── zip/             # ZIP reader/writer, inflate/deflate, extract
 │   │   └── elf/             # ELF header/section/symbol/report parser
 │   │       ├── format_elf.c
@@ -66,7 +96,8 @@ agent-ej/
 │   │
 │   ├── android/             # Android-specific operations and parsers
 │   │   ├── adb/             # Android Debug Bridge client protocol
-│   │   ├── apk/             # Full APK rebuild pipeline + format_apk_verify*.c
+│   │   ├── apk/             # Full APK rebuild pipeline, verify and icon replacement
+│   │   │                    #   format_apk_icon{,_arsc,_manifest}.c
 │   │   ├── axml/            # Android Binary XML parser and encoder
 │   │   ├── dex/             # DEX parser, baksmali + format_dex_{stats,refs,diff}.c
 │   │   ├── arsc/            # resources.arsc parser/encoder
@@ -80,12 +111,38 @@ agent-ej/
 ├── tests/
 │   ├── run_all.sh           # Resource-aware test runner (never builds the agent)
 │   ├── fuzz_*.c             # AXML/ARSC and DEX fuzz harnesses
+│   ├── test_archive.sh      # TAR/GZIP read/write and safe extraction
+│   ├── test_fileutil.sh     # Hash, rename, perms, dupes, usage, split/join
+│   ├── test_procman.sh      # /proc tools and signal handling
+│   ├── test_term.sh         # PTY engine and term_exec
+│   ├── test_ftp.sh          # FTP server via Python ftplib
+│   ├── test_ftp_client.sh   # FTP client against the native server
+│   ├── test_apk_icon.sh     # Icon list/replace, aapt2 fixture
 │   └── test_*.sh            # Per-subsystem tests, including fuzz wrappers
 │
 └── android/                 # EJ Manager (Kotlin UI + libejcore.so)
-    ├── app/src/main/cpp/    # JNI: ej_jni_{elf,verify,dexan,metrics,sysinfo,...}.c
-    └── app/src/main/java/org/agentej/android/ui/ # ElfScreen.kt, VerifyScreen.kt, DiagnosticsScreen.kt
+    ├── app/src/main/cpp/    # JNI: ej_jni_{elf,verify,dexan,metrics,sysinfo,
+    │                        #   proc,term,archive,fileutil,ftp,ftpclient,apkicon}.c
+    ├── app/src/main/java/org/agentej/android/ # Native.kt, AppManager.kt,
+    │                        #   SplitInstaller.kt, MainActivity.kt
+    └── app/src/main/java/org/agentej/android/ui/ # BrowserTabs/PaneTabs,
+                             #   AppManagerScreen, ProcessScreen, TerminalScreen,
+                             #   LogcatScreen, FileToolsScreen, ArchiveScreen,
+                             #   FtpScreen, FtpClientScreen, MediaScreen, PdfScreen,
+                             #   ApkIconScreen, SplitInstallScreen
 ```
+
+The 21 tools added in this wave are `archive_list`, `archive_extract`,
+`archive_create`, `gzip_compress`, `gzip_decompress`, `hash_file`,
+`batch_rename`, `chmod_path`, `chown_path`, `find_duplicates`, `disk_usage`,
+`split_file`, `join_file`, `proc_list`, `proc_info`, `proc_kill`, `term_exec`,
+`ftp_serve`, `ftp_client`, `apk_icon_list` and `apk_icon_replace`. Dispatch is
+in `tool_exec_ext.c`; schemas are appended in `tool_schema_extra.c`.
+
+New Android routes are `Route.FtpClient` (drawer **FTP client**),
+`Route.Media(Target)` and `Route.Pdf(Target)` (file actions / "Open with").
+Media playback and PDF rendering use the Android platform (`MediaPlayer`
+/`VideoView` and `PdfRenderer`), not native C.
 
 ---
 

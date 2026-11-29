@@ -1,7 +1,8 @@
 # EJ Manager — Android app
 
 A native APK toolkit for Android, built on the Agent-X C core. Think MT Manager,
-minus the agent: **Kotlin draws the UI, C does every operation.**
+minus the agent: **Kotlin draws the UI, C does the file/format work, and Android
+platform classes render media/PDF.**
 
 ```
 android/
@@ -16,14 +17,25 @@ android/
 │   ├── ej_jni_verify.c          # verifyApk native signature verdict
 │   ├── ej_jni_metrics.c         # metricsRead (process RSS/CPU)
 │   ├── ej_jni_sysinfo.c         # sysinfoRead (device /proc snapshot)
+│   ├── ej_jni_proc.c            # procList / procInfo / procKill
+│   ├── ej_jni_term.c            # termOpen / termRead / termWrite / termExec
+│   ├── ej_jni_archive.c         # archiveKind / archiveList / archiveExtract / gzip*
+│   ├── ej_jni_fileutil.c        # hashFile / batchRename / chmod / chown / dupes / split
+│   ├── ej_jni_ftp.c             # ftpStart / ftpStop / ftpStatus
+│   ├── ej_jni_ftpclient.c       # ftpConnect / ftpList / ftpGet / ftpPut / ...
+│   ├── ej_jni_apkicon.c         # apkIconList / apkIconReplace
 │   ├── ej_jni_apk.c             # apk analysis, v1 -> align -> v2/v3 signing, repair
 │   └── ej_jni_util.c            # JNI marshalling + one-time bridge context
 ├── app/src/main/java/org/agentej/android/
 │   ├── Native.kt                # the whole native surface (externals only)
 │   ├── Util.kt                  # formatting helpers (no I/O)
+│   ├── AppManager.kt            # PackageManager detail/backup/.apks/root actions
+│   ├── SplitInstaller.kt        # base+split scan and PackageInstaller session
 │   ├── MainActivity.kt          # storage gate + navigation stack
 │   └── ui/                      # Compose screens: browser, apk editor, viewer,
-│                                #   ElfScreen, VerifyScreen, DiagnosticsScreen
+│                                #   Elf, Verify, Diagnostics, AppManager, Process,
+│                                #   Terminal, Logcat, FileTools, Archive, Ftp,
+│                                #   FtpClient, Media, Pdf, ApkIcon, SplitInstall
 └── app/src/main/assets/keys/    # shipped self-signed debug key for "Sign"
 ```
 
@@ -31,8 +43,8 @@ android/
 
 | Layer | Owns |
 |-------|------|
-| Kotlin | Compose rendering, navigation, `MANAGE_EXTERNAL_STORAGE` intent, coroutines |
-| C (`libejcore.so`) | every filesystem call, ZIP, AXML, ARSC, DEX, Smali, ELF, signatures (SHA-1/256, RSA, PKCS#7), APK verification and process metrics |
+| Kotlin | Compose rendering, navigation, `MANAGE_EXTERNAL_STORAGE` intent, coroutines; in-app media via `MediaPlayer`/`VideoView` and PDF via `PdfRenderer` |
+| C (`libejcore.so`) | every filesystem call, ZIP/TAR/GZIP, AXML, ARSC, DEX, Smali, ELF, signatures (SHA-1/256, RSA, PKCS#7), APK verification/icons, process/terminal/FTP server+client and process/device metrics |
 
 There is no `java.io.File` walking, no `ZipInputStream`, no Java cryptography:
 the browser lists directories through `opendir`/`stat`, the APK tab reads the
@@ -41,21 +53,44 @@ central directory itself, and signing is the C pipeline
 
 ## Features (v1, non-agentic)
 
-- Dual-purpose file browser over `/sdcard` and app storage, dirs-first sorting
-- ZIP/APK entry listing with compressed size + method
+- Dual-pane file browser over `/sdcard` and app storage, with per-pane tab
+  strips (`PaneTabs`), bookmarks, hidden dot-file toggle, sort, list/grid view,
+  thumbnails, pane swap and `Folders/Files/Disk` stats
+- ZIP/APK entry listing with compressed size + method; archive browsing inside
+  the pane
 - `AndroidManifest.xml` binary XML decoded to text (and re-encodable)
 - `resources.arsc` string pool listing, in-place string patch, TOML dump
-- DEX class list read straight from the header tables; tap a class for smali
+- DEX class list read straight from the header tables; tap a class for smali;
+  multi-dex editor with save-back, search, strings and a recently-opened list
 - Native ELF viewer (`.so`/`.elf`/`.o` or an archive entry): report, sections,
   symbols and `DT_NEEDED`
 - Native APK signature verification: v1/v2/v3/v3.1 verdicts, ZIP integrity,
   certificate SHA-256/subject and SDK range
-- Process diagnostics: live RSS, peak RSS, VM size and CPU for this app process
+- Process + device diagnostics: live RSS, peak RSS, VM size, process CPU, and
+  device memory/swap/load/CPU deltas
 - Extract APK, repack an unpacked tree, zipalign, sign (v1+v2+v3, built-in key)
 - Binary resource repair for dex / arsc / axml
+- **App manager** (`Route.AppManager`): user/system apps, search/sort, detail
+  tabs, directory backup, EJ-compatible `.apks` bundle (`splits/*.apk`, no
+  `toc.pb`), system uninstall prompt, `su` freeze/clear/force-stop, permission
+  list, root component toggles and signer SHA-256
+- **Split install** (`Route.SplitInstall`): a folder or `.apks`/`.xapk`/`.zip`
+  streamed into one PackageInstaller session
+- **File tools** (`Route.FileTools`): MD5/SHA-1/SHA-256/CRC32, batch rename,
+  chmod/chown, duplicates, disk usage, split/join
+- **Archive** (`Route.Archive`): ZIP/TAR/TAR.GZ/GZIP list, extract, create and
+  gzip compress/decompress
+- **Processes** (`Route.Processes`), **Terminal** (`Route.Terminal`, optional
+  `su` root attempt with fallback) and **Logcat** (`Route.Logcat`)
+- **FTP server** (`Route.Ftp`) and **FTP client** (`Route.FtpClient`): plaintext
+  LAN share and passive client with list/get/put/delete/rename/mkdir/pwd
+- **Media/PDF viewers**: `MediaScreen` (`Route.Media`) uses `MediaPlayer`/
+  `VideoView`; `PdfScreen` (`Route.Pdf`) uses `PdfRenderer` with lazy pages,
+  zoom and page jump. Archive entries are extracted to cache
+- **APK icon** (`Route.ApkIcon`): resolve and replace raster launcher icons
 
-JNI-only surfaces (no Compose screen yet): `dexStats`, `dexRefs`, `dexDiff`
-and device-wide `sysinfoRead`.
+JNI-only surfaces (no Compose screen yet): `dexStats`, `dexRefs`, `dexDiff`.
+Device-wide `sysinfoRead` is now used by the Diagnostics screen.
 
 ## Build
 
@@ -84,23 +119,26 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 adb shell appops set org.agentej.android MANAGE_EXTERNAL_STORAGE allow
 ```
 
-The debug build was verified on 2026-11-29: `BUILD SUCCESSFUL`, APK at
-`app/build/outputs/apk/debug/app-debug.apk` (12,830,857 bytes), signed with
+The debug build in the tree was produced on 2026-11-29: APK at
+`app/build/outputs/apk/debug/app-debug.apk` (**14,600,601 bytes**), signed with
 the v2 scheme (debug certificate SHA-256
-`4b4dfb3686ee4787494833ebf23041d4d742d162380be84f5d712587cfaa93b2`).
+`4b4dfb3686ee4787494833ebf23041d4d742d162380be84f5d712587cfaa93b2`). The
+installed package reports versionName `0.9.0`, versionCode `9`; `am start -W`
+returned `Status: ok` on `emulator-5554` after installing the current APK.
 
 ## Verified on device / emulator
 
-The 2026-11-29 rows are from the current native-RE batch; the remaining rows
-were verified in an earlier device round.
+The 2026-11-29 rows are from the current native-RE/MT-parity batch; the
+remaining rows were verified in an earlier device round.
 
 | Check | Result |
 |-------|--------|
-| Gradle debug build | `BUILD SUCCESSFUL`; `app-debug.apk` 12,830,857 bytes |
-| APK signature | `apksigner` v2 `true`; debug cert SHA-256 `4b4dfb36…cfaa93b2` |
-| JNI exports | `nm -D` finds all seven new `Java_org_agentej_android_Native_*` symbols (`metricsRead`, `sysinfoRead`, `elfReport`, `verifyApk`, `dexStats`, `dexRefs`, `dexDiff`) |
-| Emulator launch | `MainActivity` started and loaded `libejcore.so` |
-| Diagnostics screen | Compiled; **not screenshot-verified** because drawer automation failed |
+| Gradle debug build | APK at `app/build/outputs/apk/debug/app-debug.apk`, 14,600,601 bytes |
+| APK signature | `apksigner` v2 `true` (v1/v3/v3.1/v4 false); debug cert SHA-256 `4b4dfb36…cfaa93b2` |
+| JNI exports | `nm -D` finds the earlier seven (`metricsRead`, `sysinfoRead`, `elfReport`, `verifyApk`, `dexStats`, `dexRefs`, `dexDiff`) plus `procList`/`procInfo`/`procKill`, `term*`, `archive*`/`gzip*`, `hashFile`/`batchRename`/`chmodPath`/`chownPath`/`findDuplicates`/`diskUsage`/`splitFile`/`joinFile`, `ftp*` (server and client), `apkIcon*` |
+| Emulator launch | Installed the current APK (lastUpdate 23:40) and launched `MainActivity` (`Status: ok`); emulator `emulator-5554` |
+| Screenshot-verified screens | App manager, Processes, Terminal (PTY `id`), File tools, Archive, FTP server, Diagnostics, drawer/tabs |
+| Not individually screenshot-verified | Media, PDF, FTP client, APK icon, Split install, Logcat |
 | Verify / ELF screens | Compiled into the APK; routes not individually opened in the smoke run |
 | Browser listing | 18 items in `/storage/emulated/0` |
 | APK entries | 115 entries from a 10 MB APK |
@@ -109,15 +147,48 @@ were verified in an earlier device round.
 | DEX | 5 dex files, class list + smali (`invoke-direct`, `.line`, annotations) |
 | Extract | 115 files written to `*_unpacked/` |
 | Sign | `apksigner verify -v` → v2 `true`, v3 `true`, zipalign `-c 4` OK |
+| Native MT-parity tests | `./tests/run_all.sh`: 39 found, 38 pass, 0 fail, 1 skip (opt-in tracer) |
+
+The screenshots predate the final 14.6 MB rebuild; the Terminal ROOT toggle
+and the App Manager BACKUP .APKS control were added after those captures.
 
 ## JNI and screens
 
 JNI names follow `Java_org_agentej_android_Native_<method>`. `Native.kt` is the
 complete Kotlin surface; `libejcore.so` owns all file, archive, DEX, ELF,
-signature and measurement work. The new JNI units are `ej_jni_elf.c`
-(`elfReport`/`elfSections`/`elfSymbols`/`elfNeeded`), `ej_jni_verify.c`
-(`verifyApk`), `ej_jni_dexan.c` (`dexStats`/`dexRefs`/`dexDiff`),
-`ej_jni_metrics.c` (`metricsRead`) and `ej_jni_sysinfo.c` (`sysinfoRead`).
+signature, process, terminal, FTP and measurement work. The new JNI units are:
+
+| File | Functions |
+|---|---|
+| `ej_jni_proc.c` | `procList`, `procInfo`, `procKill` |
+| `ej_jni_term.c` | `termOpen`, `termRead`, `termWrite`, `termResize`, `termClose`, `termExec` |
+| `ej_jni_archive.c` | `archiveKind`, `archiveList`, `archiveExtract`, `archiveCreate`, `gzipCompress`, `gzipDecompress` |
+| `ej_jni_fileutil.c` | `hashFile`, `batchRename`, `chmodPath`, `chownPath`, `findDuplicates`, `diskUsage`, `splitFile`, `joinFile` |
+| `ej_jni_ftp.c` | `ftpStart`, `ftpStop`, `ftpStatus` |
+| `ej_jni_ftpclient.c` | `ftpConnect`, `ftpClose`, `ftpPwd`, `ftpCwd`, `ftpList`, `ftpDownload`, `ftpUpload`, `ftpDelete`, `ftpRename`, `ftpMkdir` |
+| `ej_jni_apkicon.c` | `apkIconList`, `apkIconReplace` |
+
+The earlier units `ej_jni_elf.c`, `ej_jni_verify.c`, `ej_jni_dexan.c`,
+`ej_jni_metrics.c` and `ej_jni_sysinfo.c` remain unchanged.
+
+The newer screens and their routes are:
+
+| Screen | Route | Drawer label / entry |
+|---|---|---|
+| `AppManagerScreen` | `Route.AppManager` | **App manager** — installed apps, backups, root actions |
+| `ProcessScreen` | `Route.Processes` | **Processes** — live `/proc`, kill |
+| `TerminalScreen` | `Route.Terminal` | **Terminal** — PTY shell with optional `su` ROOT attempt |
+| `LogcatScreen` | `Route.Logcat` | **Logcat** — live log |
+| `FileToolsScreen` | `Route.FileTools` | **File tools** — hash, rename, duplicates |
+| `ArchiveScreen` | `Route.Archive` | **Archive** — TAR, GZIP, ZIP |
+| `FtpScreen` | `Route.Ftp` | **FTP server** — share over LAN |
+| `FtpClientScreen` | `Route.FtpClient` | **FTP client** — connect to a server |
+| `ApkIconScreen` | `Route.ApkIcon` | **APK icon** — replace launcher icons |
+| `SplitInstallScreen` | `Route.SplitInstall` | **Split install** — install `.apks`/`.xapk` |
+| `MediaScreen` | `Route.Media(Target)` | File action **Audio/video player** / Open with |
+| `PdfScreen` | `Route.Pdf(Target)` | File action **PDF viewer** / Open with |
+
+Existing screens:
 
 - `ElfScreen` (`Route.Elf(Target)`) opens for `.so`/`.elf`/`.o` files and
   archive entries, with Info / Sections / Symbols / Needed tabs. It requests
@@ -127,9 +198,14 @@ signature and measurement work. The new JNI units are `ej_jni_elf.c`
   scheme rows, ZIP integrity, certificate fields and the SDK range. `PARTIAL`
   means only v1 digests are consistent; the CMS signature is not verified.
 - `DiagnosticsScreen` (`Route.Diagnostics`, drawer → **Diagnostics**) polls
-  `metricsRead()` once per second. It is process-only, not device-wide.
-- `dexStats`, `dexRefs`, `dexDiff` and `sysinfoRead` return JSON (or
-  `-1<TAB>detail`) but are not wired to screens yet.
+  `metricsRead()` and `sysinfoRead()` once per second; it shows process and
+  device-wide metrics.
+- `dexStats`, `dexRefs` and `dexDiff` return JSON (or `-1<TAB>detail`) but are
+  not wired to screens yet.
+
+The browser itself has no top-level route: `Commander` owns two `Pane`
+instances, and `PaneTabs` (`BrowserTabs.kt`) renders a tab strip **per pane**
+with new-tab and close controls. The bottom bar swaps panes.
 
 `FileKinds` classifies ELF by extension (`.so`, `.elf`, `.o`); the native
 parser still checks the ELF magic, so a misnamed file simply fails to parse.
@@ -138,11 +214,17 @@ parser still checks the ELF magic, so a misnamed file simply fails to parse.
 
 - `-Wl,-z,max-page-size=16384` so the .so loads on 16 KB-page devices (Android 15+)
 - `ANDROID_STL=none`: the core is plain C11 + bionic, no C++ runtime
-- `src/tools`, `src/net`, `src/core/{main,agent,logger}.c` and
-  `src/android/adb` are excluded from the .so — they pull in cJSON, sockets
+- `src/tools`, `src/core/{main,agent,logger}.c`, `src/net/{http,telegram}.c`
+  and `src/android/adb` are excluded from the .so — they pull in cJSON, sockets
   and the agent loop. The app links the format/crypto core plus
-  `src/core/{metrics,arena,mmap_file,sysinfo}.c`.
-- The debug APK and `libejcore.so` were built and loaded on an emulator on
-  2026-11-29. The new ELF/Verify/Diagnostics screens compile; only the
-  app launch and library load were confirmed, not each screen's contents.
-  The Diagnostics drawer screenshot remains an explicit gap.
+  `src/core/{metrics,arena,mmap_file,sysinfo,procman,term,md5,fileutil*}.c`
+  and `src/net/{ftp_server,ftp_client}*.c`.
+- The debug APK and `libejcore.so` were built, installed and launched on an
+  emulator on 2026-11-29. Screenshots were captured for App manager,
+  Processes, Terminal, File tools, Archive, FTP server, Diagnostics and the
+  drawer/tabs. Media, PDF, FTP client, APK icon, Split install and Logcat were
+  not individually screenshot-verified.
+- Media playback and PDF rendering are Android platform work
+  (`MediaPlayer`/`VideoView`, `PdfRenderer`), not native C. Archive entries are
+  extracted to app cache first; encrypted PDFs and PDF text search/annotations
+  are not supported.

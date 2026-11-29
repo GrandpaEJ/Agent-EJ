@@ -745,15 +745,20 @@ The fuzz wrappers build their own binaries and do not need `obj/`.
 | Area | Sources |
 |---|---|
 | ZIP | `src/formats/zip/*.c` |
+| TAR / GZIP | `src/formats/archive/*.c` |
 | ELF | `src/formats/elf/*.c` |
 | Core measurement/mapping | `src/core/{metrics,arena,mmap_file,sysinfo}.c` |
+| Core files/processes | `src/core/{fileutil,fileutil_hash,fileutil_rename,fileutil_scan,md5,procman,term}.c` |
+| FTP | `src/net/ftp_server*.c`, `src/net/ftp_client*.c` |
 | Android formats | `src/android/{axml,arsc,dex,smali,apk,sigkill}/*.c` |
 | Crypto | `src/crypto/*.c` |
 | JNI | every `app/src/main/cpp/*.c` |
 
-The agent layer (`src/tools`, `src/net`, and `src/core/{main,agent,logger}.c`)
-and `src/android/adb` are not linked into the app. The shared object is built
-with 16 KiB max page size (`-Wl,-z,max-page-size=16384`) and
+The agent layer (`src/tools`, `src/core/{main,agent,logger}.c`,
+`src/net/{http,telegram}.c`) and `src/android/adb` are not linked into the app.
+The FTP server/client, file utilities, process manager and PTY engine are
+linked because their JNI wrappers call them directly. The shared object is
+built with 16 KiB max page size (`-Wl,-z,max-page-size=16384`) and
 `ANDROID_STL=none`.
 
 New JNI units:
@@ -765,6 +770,13 @@ New JNI units:
 | `ej_jni_dexan.c` | `dexStats`, `dexRefs`, `dexDiff` |
 | `ej_jni_metrics.c` | `metricsRead` |
 | `ej_jni_sysinfo.c` | `sysinfoRead` |
+| `ej_jni_proc.c` | `procList`, `procInfo`, `procKill` |
+| `ej_jni_term.c` | `termOpen`, `termRead`, `termWrite`, `termResize`, `termClose`, `termExec` |
+| `ej_jni_archive.c` | `archiveKind`, `archiveList`, `archiveExtract`, `archiveCreate`, `gzipCompress`, `gzipDecompress` |
+| `ej_jni_fileutil.c` | `hashFile`, `batchRename`, `chmodPath`, `chownPath`, `findDuplicates`, `diskUsage`, `splitFile`, `joinFile` |
+| `ej_jni_ftp.c` | `ftpStart`, `ftpStop`, `ftpStatus` |
+| `ej_jni_ftpclient.c` | `ftpConnect`, `ftpClose`, `ftpPwd`, `ftpCwd`, `ftpList`, `ftpDownload`, `ftpUpload`, `ftpDelete`, `ftpRename`, `ftpMkdir` |
+| `ej_jni_apkicon.c` | `apkIconList`, `apkIconReplace` |
 
 JNI names follow `Java_org_agentej_android_Native_<method>`. The Kotlin
 declarations live in `Native.kt`; no additional registration table is needed.
@@ -779,6 +791,20 @@ declarations live in `Native.kt`; no additional registration table is needed.
 | `dexStats` / `dexDiff` | JSON object | `-1<TAB>detail` |
 | `dexRefs` | JSON array (mode-dependent) | `-1<TAB>detail` |
 | `metricsRead` / `sysinfoRead` | JSON object | `-1<TAB>detail` |
+| `procList` / `procInfo` / `procKill` | JSON object | `-1<TAB>detail` or JSON with `"status":1` |
+| `termExec` | JSON `{status,exit_code,output}` | JSON with `"status":1`; `124` on timeout |
+| `archiveKind` / `archiveList` | kind string / `Array<String>` rows | `"unknown"` / `null` |
+| `archiveExtract` / `archiveCreate` / `gzip*` | `0<TAB>detail` | `-1<TAB>detail` |
+| `hashFile` | `md5=… sha1=… sha256=… crc32=…` text | `-1<TAB>detail` |
+| `batchRename` / `chmodPath` / `chownPath` / `findDuplicates` / `diskUsage` / `splitFile` / `joinFile` | JSON object | JSON with an error field |
+| `ftpStart` / `ftpStatus` | JSON object | JSON with `"status":-1` and `error` |
+| `ftpStop` | `0<TAB>stopped`, `0<TAB>stopping` or `0<TAB>not running` | `-1<TAB>detail` |
+| `ftpConnect` | non-zero session handle | `0` |
+| `ftpPwd` | path string | `-1<TAB>detail` |
+| `ftpList` | `Array<String>` `name<TAB>size<TAB>kind` rows | `null` |
+| `ftpCwd` / `ftpDownload` / `ftpUpload` / `ftpDelete` / `ftpRename` / `ftpMkdir` | `0<TAB>detail` | `-1<TAB>detail` |
+| `apkIconList` | `Array<String>` rows | `null` |
+| `apkIconReplace` | `0<TAB>replaced=N` | `-1<TAB>detail` |
 
 ELF rows are tab-separated:
 
@@ -794,10 +820,25 @@ ELF rows are tab-separated:
 | `ElfScreen` | `Route.Elf(Target)` | FileKind `ELF` (`.so`, `.elf`, `.o`), tap or "Open with"; archive entries too |
 | `VerifyScreen` | `Route.Verify(path)` | APK action **Verify signature** (`Act.VERIFY_APK`) |
 | `DiagnosticsScreen` | `Route.Diagnostics` | Drawer → Diagnostics |
+| `AppManagerScreen` | `Route.AppManager` | Drawer → App manager |
+| `ProcessScreen` | `Route.Processes` | Drawer → Processes |
+| `TerminalScreen` | `Route.Terminal` | Drawer → Terminal |
+| `LogcatScreen` | `Route.Logcat` | Drawer → Logcat |
+| `FileToolsScreen` | `Route.FileTools` | Drawer → File tools |
+| `ArchiveScreen` | `Route.Archive` | Drawer → Archive |
+| `FtpScreen` | `Route.Ftp` | Drawer → FTP server |
+| `FtpClientScreen` | `Route.FtpClient` | Drawer → FTP client |
+| `MediaScreen` | `Route.Media(Target)` | Audio/video file action or "Open with" |
+| `PdfScreen` | `Route.Pdf(Target)` | PDF file action or "Open with" |
+| `ApkIconScreen` | `Route.ApkIcon` | Drawer → APK icon |
+| `SplitInstallScreen` | `Route.SplitInstall` | Drawer → Split install |
 
-`Native.dexStats`, `Native.dexRefs`, `Native.dexDiff` and
-`Native.sysinfoRead` exist but are not yet called by a Compose screen in this
-checkout. Do not document them as UI features. `Native.metricsRead` is used by
+The browser has no route: `Commander` owns two `Pane` instances and
+`PaneTabs` (`BrowserTabs.kt`) renders a tab strip per pane.
+
+`Native.dexStats`, `Native.dexRefs` and `Native.dexDiff` exist but are not yet
+called by a Compose screen in this checkout. Do not document them as UI
+features. `Native.metricsRead` and `Native.sysinfoRead` are used by
 `DiagnosticsScreen`; `Native.verifyApk` is used by `VerifyScreen`.
 
 ### 8.4 Build and install
@@ -817,35 +858,38 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 adb shell appops set org.agentej.android MANAGE_EXTERNAL_STORAGE allow
 ```
 
-Verified on 2026-11-29: `./gradlew :app:assembleDebug` completed with
-`BUILD SUCCESSFUL` and produced
-`android/app/build/outputs/apk/debug/app-debug.apk` (12,830,857 bytes).
-`apksigner verify --print-certs` reports v2 `true` (v1/v3 false) with debug
-certificate SHA-256
+Verified on 2026-11-29: `./gradlew :app:assembleDebug` produced
+`android/app/build/outputs/apk/debug/app-debug.apk` (**14,600,601 bytes**).
+`apksigner verify --print-certs` reports v2 `true` (v1/v3/v3.1/v4 false) with
+debug certificate SHA-256
 `4b4dfb3686ee4787494833ebf23041d4d742d162380be84f5d712587cfaa93b2`.
-`nm -D` on the packaged arm64-v8a `libejcore.so` shows all seven new exports:
-`metricsRead`, `sysinfoRead`, `elfReport`, `verifyApk`, `dexStats`, `dexRefs`
-and `dexDiff`. An emulator smoke test launched `MainActivity` and loaded
-`libejcore.so`. The Diagnostics screen was not screenshot-verified because
-the drawer automation failed; treat its visual layout as unverified. The
-Verify and ELF routes compiled but were not individually navigated in that
-run.
+`nm -D` on the packaged arm64-v8a `libejcore.so` shows the earlier seven
+exports (`metricsRead`, `sysinfoRead`, `elfReport`, `verifyApk`, `dexStats`,
+`dexRefs`, `dexDiff`) plus the new `proc*`, `term*`, `archive*`/`gzip*`,
+file-utility, `ftp*` (server and client), and `apkIcon*` symbols. The current
+APK was installed and `MainActivity` launched (`Status: ok`); `libejcore.so`
+loaded. Screenshots were captured for App manager, Processes, Terminal,
+File tools, Archive, FTP server, Diagnostics and drawer/tabs. Media, PDF,
+FTP client, APK icon, Split install and Logcat were not individually
+screenshot-verified.
 
 ### 8.5 Android limitations
 
-- The debug APK builds and `MainActivity` launches with `libejcore.so` loaded
-  on an emulator (2026-11-29). The three new screens compile, but their
-  contents were not screenshot-verified: the Diagnostics drawer automation
-  failed, and the Verify/ELF routes were not individually opened in that run.
-  The older device table in `android/README.md` covers the pre-existing
-  screens.
+- The debug APK builds, installs and launches with `libejcore.so` loaded on an
+  emulator (2026-11-29). Screenshots were captured for App manager, Processes,
+  Terminal, File tools, Archive, FTP server, Diagnostics and drawer/tabs; Media,
+  PDF, FTP client, APK icon, Split install and Logcat layouts were not
+  individually screenshot-verified. The older device table in
+  `android/README.md` covers the pre-existing screens.
 - `FileKinds` decides "ELF" from the file extension (`.so`, `.elf`, `.o`), not
   from the ELF magic. A misnamed file gets the wrong default action; the
   parser itself still validates the magic.
-- DEX analysis and device `sysinfo` are JNI-only, with no UI consumer yet.
+- DEX analysis (`dexStats`, `dexRefs`, `dexDiff`) is still JNI-only, with no UI
+  consumer. Device `sysinfo` is now shown by `DiagnosticsScreen`.
 - The app links a subset of the core; `src/tools` behavior described in this
   document is not available inside `libejcore.so` unless a JNI wrapper calls
-  the corresponding core API.
+  the corresponding core API. The FTP server/client, process/terminal, archive,
+  file-utility and icon modules have JNI wrappers and are linked.
 
 ---
 
@@ -945,11 +989,8 @@ Measured on 2026-11-29 with the release build (615,752 bytes, statically
 linked and stripped):
 
 ```text
-./tests/run_all.sh --no-metrics
-  total 32  pass 31  fail 0  skip 1  wall 54.453s  peak_rss n/a
-
-make test        # same suite with GNU/busybox time metrics
-  total 32  pass 31  fail 0  skip 1  wall 52.827s  peak_rss 420760 KB
+./tests/run_all.sh
+  total 39  pass 38  fail 0  skip 1  wall 84.820s  peak_rss 420840 KB
 ```
 
 The single skip is the opt-in `test_debug_inflate.sh` tracer
@@ -964,6 +1005,7 @@ sub-suites:
 | `test_elf.sh`, `test_elf_tools.sh` | pass (plain + ASan/UBSan) |
 | `test_apk_verify.sh` | pass (15 checks) |
 | `test_zip_tools.sh` | pass |
+| `test_archive.sh`, `test_fileutil.sh`, `test_procman.sh`, `test_term.sh`, `test_ftp.sh`, `test_ftp_client.sh`, `test_apk_icon.sh` | pass; the new MT-parity groups (plain + ASan/UBSan where applicable) |
 
 The 23-case native benchmark guardrail (`benchmark/metrics_native.py --suite
 all --repeat 3`) measures **23/23 pass**: 918.1 ms summed wall, 898.5 ms CPU
@@ -1012,20 +1054,20 @@ baseline and includes the `dex_refs` lifetime fix.
   directly without that guard.
 - **Process vs device metrics are separate.** `metrics` is this process only
   and `ru_maxrss` excludes children; `sysinfo` is the host/device `/proc` view.
-  Android's Diagnostics screen currently shows process metrics only, and
-  `sysinfoRead` has no UI consumer.
+  Android's Diagnostics screen shows both process and device metrics; the two
+  are sampled independently.
 - **`EJ_METRICS` is a log, not a JSON API.** The per-tool fields are inside an
   escaped `details` string in `agent-ej.log`; the log path is relative to the
   current directory, and only `tools_execute()` calls are measured.
 - **Arena adoption is partial.** The arena exists and is tested, but the
   production parsers do not use it yet. mmap adoption covers ELF/JNI analysis,
   not all legacy ZIP/DEX paths.
-- **Android screen verification is incomplete.** The debug APK builds and
-  `MainActivity` launches with `libejcore.so` on an emulator, but the
-  Diagnostics screen was not screenshot-verified (drawer automation failed),
-  and the Verify/ELF routes were not individually opened. DEX analysis and
-  device `sysinfo` are still JNI-only. The NDK, CMake and platform versions
-  are pinned as listed above.
+- **Android screen verification is incomplete.** The debug APK installs and
+  launches with `libejcore.so` on an emulator; screenshots cover App manager,
+  Processes, Terminal, File tools, Archive, FTP server, Diagnostics and
+  drawer/tabs. Media, PDF, FTP client, APK icon, Split install and Logcat were
+  not individually screenshot-verified. DEX analysis is still JNI-only. The
+  NDK, CMake and platform versions are pinned as listed above.
 - **The 250-LOC rule is not globally enforced.** All new production files
   now comply, but twelve pre-existing files still exceed 250 effective lines;
   only the ELF tests check line counts. The `tool_zip_util.c` split into

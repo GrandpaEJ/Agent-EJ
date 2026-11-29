@@ -182,17 +182,23 @@ the value is platform-dependent.
 ## Current test inventory
 
 The list is grouped by subsystem. `./tests/run_all.sh --list` is authoritative
-if files change. As measured on 2026-11-29, discovery finds **32 tests**: 31
-pass, 0 fail, 1 skip (`test_debug_inflate.sh`, opt-in tracer), wall 52.8 s
-with metrics and 54.5 s with `--no-metrics`. The 23-case native benchmark
-guardrail (`benchmark/metrics_native.py --suite all --repeat 3`) also passes
-**23/23** after the `dex_refs` lifetime fix.
+if files change. As measured on 2026-11-29, discovery finds **39 tests**: 38
+pass, 0 fail, 1 skip (`test_debug_inflate.sh`, opt-in tracer), wall 84.8 s with
+metrics and peak RSS 420,840 KB. The 23-case native benchmark guardrail
+(`benchmark/metrics_native.py --suite all --repeat 3`) is exercised by
+`test_rss_budget.sh`, which passed in this run.
 
 | Group | Tests | Notes / prerequisites |
 |---|---|---|
 | Harness | `test_harness_self.sh` | Self-contained; synthetic pass/fail/skip/heavy/C tests. |
 | Core / memory | `test_arena.sh`, `test_metrics.sh`, `test_mmap_file.sh`, `test_sysinfo.sh` (+`.c`), `test_sysinfo_tool.sh`, `test_rss_budget.sh` | `cc`; arena/mmap/sysinfo wrappers also try ASan/UBSan; the tool test compiles `src/core/sysinfo.c` + vendored cJSON without `obj/`. `test_rss_budget.sh` runs the quick `benchmark/metrics_native.py` suite under its budgets and checks that a failing threshold is detected. |
 | ZIP / deflate | `test_deflate_roundtrip.sh` (+`.c`), `test_inflate_fuzz.sh`, `test_inflate_limits.sh`, `test_zip_tools.sh`, `test_zip.sh` (+`.c`), `test_zip_deflate.sh` (+`.c`), `test_debug_inflate.sh` (+`.c`) | Deflate round trip needs `cc` + `python3` (zlib oracle). Fuzz/limits and `test_zip_tools.sh` build their sources with ASan/UBSan; `test_zip_tools.sh` also exercises large archives. `test_zip.sh` and `test_zip_deflate.sh` link `src/formats/zip/*.c` directly; `test_debug_inflate.sh` is an opt-in tracer (`EJ_DEBUG_INFLATE=1`) and skips by default. |
+| Archives | `test_archive.sh` | TAR (ustar, PAX, GNU long names, hostile paths) and GZIP (multi-member, header flags, CRC/ISIZE). Scratch ASan/UBSan build; no project Makefile or `agent-ej` rebuild. |
+| File utilities | `test_fileutil.sh` | Plain and ASan/UBSan builds. Streaming hashes, batch rename (dry-run and apply), chmod/chown, duplicate finder, disk usage, split/join and error paths. |
+| Processes / terminal | `test_procman.sh`, `test_term.sh` | Plain and ASan/UBSan. `/proc` listing/detail/signals and the tool JSON; PTY fork/exec, resize, timeout and `term_exec`. Leak detection is disabled for fork/exec terminal cases (ASan does not follow `exec`). |
+| FTP | `test_ftp.sh` | Requires `python3`; starts the native server on `127.0.0.1:0` and uses `ftplib` for listing, RETR/STOR, rename/delete, read-only refusals, traversal and symlink-escape rejection, idle timeout. Plain and ASan/UBSan builds. |
+| FTP client | `test_ftp_client.sh` | Builds the C client and native server in `/tmp`; start the server in-process, then exercise connect, list, get, put, rename, delete, mkdir and error paths. Plain and ASan/UBSan builds; the 250-LOC check covers the client sources. |
+| APK icon | `test_apk_icon.sh` | Self-contained binary-AXML/ARSC/ZIP fixture; when the Android SDK is present it also builds a real `aapt2` APK with two density PNGs and verifies the replacement bytes. ASan/UBSan. |
 | Resource table (ARSC) | `test_arsc_encode.sh`, `test_arsc_compile_xml.sh`, `test_arsc_values.sh` (+`.c`) | `python3`, `cmp`, `unzip`; `test_arsc_values.sh` also needs `aapt2` and `android.jar` from the discovered SDK. It compiles the ARSC sources with `${CC:-cc}`, so no `zig` or `obj/` is required. |
 | ELF | `test_elf.sh` (+`.c`), `test_elf_tools.sh` (+`.c`) | `cc`; both run plain and ASan/UBSan builds. `test_elf.sh` covers the parser; `test_elf_tools.sh` covers the CLI wrappers and the 250-LOC check. |
 | Native RE integration | `test_re_tools.sh` | Uses `agent-ej`; smoke-tests the ELF, ZIP, `verify_apk`, `dex_stats`/`dex_refs`/`dex_diff` and `sysinfo` tool registrations/output. |
