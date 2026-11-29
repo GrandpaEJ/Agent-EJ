@@ -49,6 +49,7 @@ EOF
     -I"$ROOT/src/android/smali" -I"$ROOT/src/android/arsc" \
     -o "$WORK/ziptool" "$WORK/driver.c" \
     "$ROOT/src/tools/tool_zip.c" "$ROOT/src/tools/tool_zip_util.c" \
+    "$ROOT/src/tools/tool_zip_walk.c" \
     "$ROOT"/src/formats/zip/*.c "$ROOT/vendor/cJSON/cJSON.c"
 export ASAN_OPTIONS="detect_leaks=1:abort_on_error=1"
 export UBSAN_OPTIONS="halt_on_error=1:print_stacktrace=1"
