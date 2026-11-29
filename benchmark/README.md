@@ -23,7 +23,7 @@ make clean && make release  # release: -Oz, LTO, --gc-sections, --strip-all
 | Build | Size | Notes |
 |---|---|---|
 | **Debug** (`make`) | 6.6 MB | `-O0 -g`, full symbols, no dead-code stripping |
-| **Release** (`make release`) | **337 KB** | Static, stripped, `musl` libc, zero dynamic dependencies |
+| **Release** (`make release`) | **601 KiB / 615,752 bytes** | Static, stripped, `musl` libc, zero dynamic dependencies (measured 2026-11-29) |
 
 `make pico` (the minimal embedded-CLI target) currently fails to link against this tree's dynamic-skill dispatcher and is excluded from this round's numbers rather than reported with a stale or invented figure — tracked as a build fix, not a benchmark result.
 
@@ -167,47 +167,48 @@ tool exit, invalid JSON, tool-reported error, timeout or divergence.
 
 ### Measured baseline (release build, this machine)
 
-`./agent-ej` = 483,552 bytes, commit `8516a21`, 16 CPUs,
-`MemTotal` 32,218,664 kB, Linux 6.12.118, x86_64. Values below are one
-representative sample of 3 runs per case (median wall/CPU, max RSS); reruns
+`./agent-ej` = **615,752 bytes**, commit `c8aff81`, 16 CPUs,
+`MemTotal` 32,218,664 kB, Linux 6.12.118, x86_64, measured 2026-11-29.
+Values below are the median wall/CPU and max RSS of 3 runs per case; reruns
 vary by a few ms. `verify_apk` / `analyze_apk` / `arsc_info` use
-`android/app/build/outputs/apk/debug/app-debug.apk` (12.7 MB) when it
-exists; otherwise those cases are skipped.
+`android/app/build/outputs/apk/debug/app-debug.apk` (12,830,857 bytes) when
+it exists; otherwise those cases are skipped.
 
 | case | wall_ms | cpu_ms | rss_kb | budget (wall/cpu/rss) |
 |---|---:|---:|---:|---|
-| `sysinfo` | 3.6 | 2.6 | 2020 | 250/100/8192 |
-| `elf_info` | 3.7 | 3.0 | 2084 | 500/250/65536 |
-| `elf_symbols` | 3.7 | 2.5 | 2160 | 500/250/65536 |
-| `elf_strings` | 5.7 | 4.7 | 3576 | 500/250/65536 |
-| `zip_create_quick` | 3.6 | 2.5 | 2036 | 1000/500/131072 |
-| `zip_list_quick` | 2.5 | 2.2 | 1956 | 500/300/131072 |
-| `zip_test_quick` | 3.6 | 2.7 | 2380 | 1000/500/131072 |
-| `zip_extract_quick` | 4.7 | 3.4 | 2400 | 1000/500/131072 |
-| `smali_assemble_quick` | 3.6 | 2.6 | 2280 | 1000/500/65536 |
-| `dex_stats_quick` | 2.5 | 2.2 | 2188 | 500/250/65536 |
-| `dex_refs_find_quick` | 2.5 | 2.2 | 2032 | 500/250/65536 |
-| `dex_diff_quick` | 3.6 | 2.4 | 2104 | 500/250/65536 |
-| `zip_create_full` | 6.9 | 6.5 | 2180 | 2000/1500/131072 |
-| `zip_list_full` | 4.7 | 3.5 | 2352 | 1000/500/131072 |
-| `zip_test_full` | 5.7 | 5.2 | 2368 | 2000/1500/131072 |
-| `zip_extract_full` | 22.6 | 21.7 | 2364 | 2000/1500/131072 |
-| `smali_assemble_full` | 11.1 | 9.6 | 4420 | 2000/1500/131072 |
-| `dex_stats_full` | 3.6 | 2.5 | 2128 | 1000/500/131072 |
-| `dex_refs_find_full` | 3.6 | 2.7 | 2104 | 1000/500/131072 |
-| `dex_diff_full` | 4.6 | 3.3 | 2284 | 1000/500/131072 |
-| `verify_apk` | 611.1 | 610.4 | 27264 | 3000/3000/262144 |
-| `arsc_info` | 11.3 | 10.2 | 14352 | 500/300/131072 |
-| `analyze_apk` | 406.7 | 405.6 | 46044 | 3000/3000/262144 |
+| `sysinfo` | 2.5 | 2.1 | 1596 | 250/100/8192 |
+| `elf_info` | 2.5 | 2.2 | 1732 | 500/250/65536 |
+| `elf_symbols` | 3.6 | 2.4 | 1728 | 500/250/65536 |
+| `elf_strings` | 5.8 | 5.0 | 1820 | 500/250/65536 |
+| `zip_create_quick` | 3.6 | 2.4 | 1788 | 1000/500/131072 |
+| `zip_list_quick` | 2.5 | 2.0 | 1632 | 500/300/131072 |
+| `zip_test_quick` | 2.5 | 2.2 | 1656 | 1000/500/131072 |
+| `zip_extract_quick` | 3.6 | 2.9 | 1548 | 1000/500/131072 |
+| `smali_assemble_quick` | 3.6 | 2.6 | 1796 | 1000/500/65536 |
+| `dex_stats_quick` | 2.5 | 1.9 | 1652 | 500/250/65536 |
+| `dex_refs_find_quick` | 2.5 | 1.9 | 1732 | 500/250/65536 |
+| `dex_diff_quick` | 2.5 | 2.1 | 1588 | 500/250/65536 |
+| `zip_create_full` | 6.8 | 6.5 | 1760 | 2000/1500/131072 |
+| `zip_list_full` | 4.6 | 3.9 | 1756 | 1000/500/131072 |
+| `zip_test_full` | 5.8 | 4.6 | 1756 | 2000/1500/131072 |
+| `zip_extract_full` | 21.7 | 20.9 | 1644 | 2000/1500/131072 |
+| `smali_assemble_full` | 14.3 | 12.9 | 3228 | 2000/1500/131072 |
+| `dex_stats_full` | 3.6 | 2.5 | 1648 | 1000/500/131072 |
+| `dex_refs_find_full` | 3.6 | 2.6 | 1736 | 1000/500/131072 |
+| `dex_diff_full` | 5.7 | 5.0 | 1648 | 1000/500/131072 |
+| `verify_apk` | 482.5 | 480.8 | 25592 | 3000/3000/262144 |
+| `arsc_info` | 9.2 | 8.6 | 12872 | 500/300/131072 |
+| `analyze_apk` | 322.6 | 320.5 | 44532 | 3000/3000/262144 |
 
-All 23 cases pass. The consistent ~2 MiB floor on trivial cases is the
-measurement launcher's own pre-fork RSS, not the binary allocating 2 MiB;
-the 20 MiB ZIP and 200-class Smali cases stay under 5 MiB. The two APK
-operations dominate: `verify_apk` (~0.6 s, 27 MB) and `analyze_apk`
-(~0.4 s, 46 MB), both well inside their 256 MiB cap. No operation exceeded
-its budget in this baseline; the earlier direct-`wait4` run showed the
-13.6 MiB harness artifact on every trivial case, which is why the launcher
-path is the default and the raw value is kept in the JSON for comparison.
+**All 23 cases pass**: 918.1 ms summed wall, 898.5 ms CPU, 44,532 KB peak
+RSS. The consistent ~1.6–1.8 MiB floor on trivial cases is the measurement
+launcher's own pre-fork RSS, not the binary allocating 2 MiB; the 20 MiB ZIP
+and 200-class Smali cases stay under 5 MiB. The two APK operations dominate:
+`verify_apk` (~0.48 s, 25 MB) and `analyze_apk` (~0.32 s, 44 MB), both well
+inside their 256 MiB cap. No operation exceeded its budget in this baseline;
+the earlier direct-`wait4` run showed the 13.6 MiB harness artifact on every
+trivial case, which is why the launcher path is the default and the raw
+value is kept in the JSON for comparison.
 
 ### Thresholds
 

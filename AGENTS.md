@@ -13,42 +13,78 @@ The codebase must be reorganized into modular feature directories under `src/` a
 ```
 agent-ej/
 ├── include/                 # Header declarations
-│   ├── core.h               # Core agent loop, structures, and config
-│   ├── net.h                # HTTP client and Telegram bot
+│   ├── agent.h              # Agent loop, structures, and config
 │   ├── tools.h              # Tool dispatch and registration definitions
-│   ├── formats.h            # ZIP, AXML, ARSC, DEX, and ELF parser APIs
+│   ├── formats.h            # ZIP, AXML, ARSC, and DEX parser APIs
+│   ├── elf.h                # Zero-copy ELF parser API
+│   ├── apk_verify.h         # Native APK signature/integrity verdicts
+│   ├── dex_analysis.h       # DEX stats, xrefs and semantic diff API
+│   ├── metrics.h            # Per-process RSS/CPU/wall metrics
+│   ├── sysinfo.h            # Device-wide /proc memory/CPU/load API
+│   ├── arena.h              # Bump allocator (64 KiB blocks, marks, TLS)
+│   ├── mmap_file.h          # Read-only file mapping wrapper
 │   └── crypto.h             # Hashes (SHA1, SHA256) and signatures
 │
 ├── src/
-│   ├── core/                # Core agent orchestrator
+│   ├── core/                # Core agent orchestrator and primitives
 │   │   ├── main.c           # CLI parsing and daemon startup
 │   │   ├── agent.c          # AI agent execution loop
-│   │   └── logger.c         # Structured JSON logging
+│   │   ├── logger.c         # Structured JSON logging
+│   │   ├── metrics.c        # Process metrics (/proc + getrusage)
+│   │   ├── sysinfo.c        # Device /proc sampling
+│   │   ├── arena.c          # Arena/bump allocator
+│   │   └── mmap_file.c      # MAP_PRIVATE file mapping
 │   │
 │   ├── net/                 # Networking interfaces
 │   │   ├── http.c           # Free Pollinations API / HTTP integration
 │   │   └── telegram.c       # Long-polling Telegram daemon
 │   │
 │   ├── tools/               # Agent tools (POSIX wrapper scripts & internal functions)
-│   │   ├── tool_dispatch.c  # Main tool registration and parsing
+│   │   ├── tool_dispatch.c  # Main dispatch, ELF/ZIP/DEX/verify/sysinfo extension hook
+│   │   ├── tool_exec_ext.c  # Extension registry (elf_*, zip_*, dex_*, verify_apk, sysinfo)
+│   │   ├── tool_schema_core.c # Core tool schemas
+│   │   ├── tool_schema_extra.c # Extension tool schemas
+│   │   ├── tool_elf.c       # elf_info/elf_symbols/elf_needed
+│   │   ├── tool_elf_util.c  # ELF input, JSON helpers, strings scanner
+│   │   ├── tool_zip.c       # zip_list/info/extract/create/test
+│   │   ├── tool_zip_util.c  # ZIP safety, extraction, deterministic writer
+│   │   ├── tool_dex_analysis.c # dex_stats/dex_refs/dex_diff
+│   │   ├── tool_verify.c    # verify_apk/apk_verify JSON mapping
+│   │   ├── tool_sysinfo.c   # device sysinfo tool
+│   │   ├── tool_metrics.c   # EJ_METRICS per-tool log line
 │   │   ├── tool_fs.c        # File read, write, delete, search functions
 │   │   ├── tool_sys.c       # Subprocess running and terminal commands
 │   │   └── tool_net.c       # Curl downloads and external integration
 │   │
 │   ├── formats/             # General binary format parsing/writing
-│   │   ├── format_zip.c     # ZIP operations (wrapping miniz)
-│   │   └── format_elf.c     # ELF parser (native .so symbol dumper)
+│   │   ├── zip/             # ZIP reader/writer, inflate/deflate, extract
+│   │   └── elf/             # ELF header/section/symbol/report parser
+│   │       ├── format_elf.c
+│   │       ├── format_elf_sec.c
+│   │       ├── format_elf_sym.c
+│   │       └── format_elf_report.c
 │   │
 │   ├── android/             # Android-specific operations and parsers
 │   │   ├── adb/             # Android Debug Bridge client protocol
-│   │   ├── apk/             # Full APK rebuild pipeline
+│   │   ├── apk/             # Full APK rebuild pipeline + format_apk_verify*.c
 │   │   ├── axml/            # Android Binary XML parser and encoder
-│   │   ├── dex/             # DEX binary parser and baksmali decompiler
-│   │   └── smali/           # Smali assembler (DEX compilation)
+│   │   ├── dex/             # DEX parser, baksmali + format_dex_{stats,refs,diff}.c
+│   │   ├── arsc/            # resources.arsc parser/encoder
+│   │   ├── smali/           # Smali assembler (DEX compilation)
+│   │   └── sigkill/         # Signature-check bypass patcher
 │   │
 │   └── crypto/              # Minimal cryptographic implementations
 │       ├── hash.c           # MD5, SHA-1, SHA-256
 │       └── sign.c           # JAR (v1) and APK (v2) signature block generators
+│
+├── tests/
+│   ├── run_all.sh           # Resource-aware test runner (never builds the agent)
+│   ├── fuzz_*.c             # AXML/ARSC and DEX fuzz harnesses
+│   └── test_*.sh            # Per-subsystem tests, including fuzz wrappers
+│
+└── android/                 # EJ Manager (Kotlin UI + libejcore.so)
+    ├── app/src/main/cpp/    # JNI: ej_jni_{elf,verify,dexan,metrics,sysinfo,...}.c
+    └── app/src/main/java/org/agentej/android/ui/ # ElfScreen.kt, VerifyScreen.kt, DiagnosticsScreen.kt
 ```
 
 ---
@@ -298,4 +334,34 @@ src/android/smali/
 ├── smali_hash.c          (49 LOC)  — Adler-32 + SHA-1
 └── smali_internal.h      (11 LOC)  — Internal declarations
 ```
+
+### 7c. Native analysis, verification and measurement surface
+
+These modules are separate from the Smali assembler and must keep the same
+memory rules (no global state, caller-owned buffers, bounded caps):
+
+| Area | Source / header | Public surface | Notes |
+|---|---|---|---|
+| ELF | `src/formats/elf/`, `include/elf.h` | `elf_parse`/`elf_free`, section/segment/symbol accessors, `elf_needed*`, `elf_security_*`, `elf_report` | Zero-copy, read-only; no writer/disassembler |
+| APK verify | `src/android/apk/format_apk_verify*.c`, `include/apk_verify.h` | `apk_verify_file`, `apk_verify_mem`, `apk_verify_result` | v1 digest consistency; v2/v3/v3.1 RSA PKCS#1; v1 CMS is not verified |
+| DEX analysis | `src/android/dex/format_dex_{stats,refs,diff}.c`, `include/dex_analysis.h` | `dex_stats[_json]`, `dex_refs_*`, `dex_diff_json` | Validates before the legacy `dex_parse`; xrefs rescan per query |
+| Process metrics | `src/core/metrics.c`, `include/metrics.h` | `ej_metrics_read/diff/format_json/scope_*` | Allocation-free; `EJ_METRICS` logs via `tools_execute()` |
+| Device sysinfo | `src/core/sysinfo.c`, `include/sysinfo.h` | `sysinfo_read`, CPU readers/percent, `sysinfo_format_json` | `/proc` optional; missing fields stay 0 |
+| Arena | `src/core/arena.c`, `include/arena.h` | `arena_new/free/alloc/calloc/alloc_aligned/strdup`, marks, TLS | 64 KiB blocks; adoption is partial, tests only |
+| Mapping | `src/core/mmap_file.c`, `include/mmap_file.h` | `ej_map_open/close/advise_*` | fd closed after map; empty file is a valid empty map |
+
+Tool registration is split: `tool_dispatch.c` calls `tools_execute_ext()`
+(`tool_exec_ext.c`) before dynamic skills; schemas are appended by
+`tool_schema_extra.c`. The ELF/ZIP/DEX/verify/sysinfo tool wrappers are kept
+under 250 LOC where practical; the core parsers live in their feature
+directories.
+
+Tests for this surface are part of `tests/run_all.sh`:
+`test_elf*`, `test_apk_verify*`, `test_zip_tools`, `test_metrics`,
+`test_sysinfo*`, `test_arena`, `test_mmap_file`, `test_dex_analysis`, and the
+`test_inflate_*` / `test_axml_arsc_fuzz` / `test_dex_fuzz` robustness tests.
+The Android JNI additions (`ej_jni_elf.c`, `ej_jni_verify.c`,
+`ej_jni_dexan.c`, `ej_jni_metrics.c`, `ej_jni_sysinfo.c`) and the `ElfScreen` /
+`VerifyScreen` / `DiagnosticsScreen` routes are documented in
+`android/README.md`.
 

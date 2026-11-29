@@ -413,6 +413,15 @@ For RE we care about:
 - **String table** — embedded strings
 - **ARM/Thumb interwork** — detecting ARM vs Thumb mode
 
+**Current implementation.** `src/formats/elf/` is a read-only, zero-copy
+parser with the public API in `include/elf.h`. It handles ELF32/ELF64,
+little/big endian, sectionless files, `.dynsym`/`.symtab`, `DT_NEEDED`,
+`DT_SONAME` and the common hardening flags (`NX`, `PIE`, `RELRO`, `BIND_NOW`,
+`CANARY`, `FORTIFY`, `RPATH`). The `elf_info` / `elf_symbols` / `elf_needed` /
+`elf_strings` tools wrap it, and Android uses it for `ElfScreen`. It does not
+write, relocate, disassemble or patch ELF files; `elf_strings` is a separate
+raw printable-byte scanner, not a symbol-table walk.
+
 ---
 
 ## Native C Implementation Plan
@@ -749,23 +758,38 @@ int sign_v2(const char* apk_path, const char* keystore_path, const char* key_ali
 int sign_generate_key(const char* keystore_path, const char* key_alias, const char* password);
 ```
 
-### Phase 7: ELF/PE/Mach-O Parsing (Weeks 9-10)
+### Phase 7: ELF parsing (implemented) — PE/Mach-O not started
 
 ```c
-// ELF
+// include/elf.h — implemented, read-only, zero-copy
 elf_ctx* elf_parse(const uint8_t* data, size_t size);
-int      elf_get_symbol_count(elf_ctx* ctx);
-const char* elf_get_symbol_name(elf_ctx* ctx, int idx);
-uint64_t elf_get_symbol_address(elf_ctx* ctx, int idx);
-int      elf_section_count(elf_ctx* ctx);
-const char* elf_section_name(elf_ctx* ctx, int idx);
+void     elf_free(elf_ctx* ctx);
+int      elf_class(const elf_ctx* c);       // 32 or 64
+int      elf_endian(const elf_ctx* c);      // 0 little, 1 big
+int      elf_type(const elf_ctx* c);
+int      elf_machine(const elf_ctx* c);
+uint64_t elf_entry(const elf_ctx* c);
 
-// String extraction
-char**   elf_extract_strings(elf_ctx* ctx, int min_len, int* count);
+int      elf_section_count(const elf_ctx* c);
+const elf_section* elf_section_at(const elf_ctx* c, int i);
+const elf_section* elf_find_section(const elf_ctx* c, const char* name);
+int      elf_segment_count(const elf_ctx* c);
+const elf_segment* elf_segment_at(const elf_ctx* c, int i);
 
-// Architecture detection (ARM, Thumb, AArch64, x86, x64)
-int      elf_get_arch(elf_ctx* ctx);    // returns enum { ARCH_ARM, ARCH_ARM64, ARCH_X86, ARCH_X64 }
+int      elf_symbol_count(const elf_ctx* c);   // dynsym then symtab
+const elf_symbol* elf_symbol_at(const elf_ctx* c, int i);
+const elf_symbol* elf_find_symbol(const elf_ctx* c, const char* name);
+int      elf_needed_count(const elf_ctx* c);
+const char* elf_needed(const elf_ctx* c, int i);
+const char* elf_soname(const elf_ctx* c);
+int      elf_security_flags(const elf_ctx* c);
+char*    elf_security_text(const elf_ctx* c);  // caller frees
+char*    elf_report(const elf_ctx* c);         // caller frees
 ```
+
+The accessors return pointers into a per-context scratch slot (valid until the
+next accessor call) or into the caller's input buffer. There is no ELF writer,
+relocation engine or instruction decoder. PE/Mach-O remain roadmap items.
 
 ---
 
@@ -813,6 +837,27 @@ Implementation:
 [End of Central Directory]
 ```
 
+### Native APK verification
+
+`src/android/apk/format_apk_verify*.c` implements `apk_verify_file()` and
+`apk_verify_mem()` from `include/apk_verify.h`. It parses the ZIP central
+directory, checks every entry's local header/name/CRC/sizes (duplicates,
+encryption and non-stored/deflate methods fail), then reads the APK Signing
+Block:
+
+| Scheme | What is checked | What is not checked |
+|---|---|---|
+| v1 | `MANIFEST.MF` entry digests and `.SF` manifest digests vs actual bytes | PKCS#7/CMS signature in `.RSA`/`.DSA`/`.EC` |
+| v2 | RSA PKCS#1 v1.5 SHA-256/SHA-512 signature over signed data; chunked APK content digest; signer SPKI == cert SPKI | Certificate chain/trust/expiry/revocation |
+| v3 | Same as v2, plus the signed min/max SDK range checks | Certificate chain/trust |
+| v3.1 | Same as v3 for the rotated-key block | Certificate chain/trust |
+
+Verdicts are `1` pass, `0` present but failed/unverifiable, `-1` absent (v1
+uses `0` for absent). Only RSA keys up to 2048 bits and signature algorithms
+`0x0103`/`0x0104` are supported; RSA-PSS, ECDSA, DSA and verity algorithms
+produce `0`, never a false pass. ZIP64 and central-directory/EOCD gaps are
+rejected. `cert_sha256` is a certificate digest, not a trust decision.
+
 ### zipalign
 
 ```c
@@ -838,11 +883,11 @@ int zipalign(const char* in_apk, const char* out_apk, int alignment);
 
 ### Executable Format Support
 
-| Format | File | Use Case | C Module |
-|---|---|---|---|
-| ELF | `.so`, Linux binaries | Native libs in APK, Linux RE | `elf.c` |
-| Mach-O | `.dylib`, `.o`, iOS | iOS app analysis | `macho.c` |
-| PE | `.dll`, `.exe` | Windows malware, games | `pe.c` |
+| Format | File | Use Case | C Module | Status |
+|---|---|---|---|---|
+| ELF | `.so`, Linux binaries | Native libs in APK, Linux RE | `src/formats/elf/` | Read-only parser implemented |
+| Mach-O | `.dylib`, `.o`, iOS | iOS app analysis | `macho.c` | Not started |
+| PE | `.dll`, `.exe` | Windows malware, games | `pe.c` | Not started |
 
 ### Architecture Disassemblers
 
@@ -891,60 +936,29 @@ This is by far the hardest component. A JADX-level decompiler in C would be ~20,
 
 ## Integration with Agent EJ
 
-### New Tools (registered in `tools.c`)
+### Registered tools
 
-When the above modules are built, we register them as agent-callable tools:
+The dispatcher is `tools_execute()` in `src/tools/tool_dispatch.c`. Core
+schemas live in `tool_schema_core.c`; the native-analysis extensions are
+registered by `tool_exec_ext.c` and their schemas by `tool_schema_extra.c`.
+The current extension names are:
 
-```c
-// In tools_get_definitions():
-{ "analyze_apk",
-  "Decompile and analyze an Android APK file. Extracts and returns manifest, dex info, resources, and native libraries.",
-  { "path": {"type": "string", "description": "Path to the APK file"} }
-},
-{ "dump_dex",
-  "Disassemble a DEX file to human-readable Smali output.",
-  { "path": {"type": "string", "description": "Path to the DEX file"} },
-  { "class": {"type": "string", "description": "Optional: specific class to dump (e.g., Lcom/example/MainActivity;)"} }
-},
-{ "read_axml",
-  "Decode a binary Android XML file to human-readable XML.",
-  { "path": {"type": "string", "description": "Path to the binary XML file"} }
-},
-{ "dump_arsc",
-  "Dump the resource table from resources.arsc in a readable format.",
-  { "path": {"type": "string", "description": "Path to resources.arsc"} }
-},
-{ "analyze_elf",
-  "Analyze an ELF binary (symbols, strings, sections, architecture).",
-  { "path": {"type": "string", "description": "Path to the ELF file"} }
-},
-{ "disassemble",
-  "Disassemble native code (ARM, x86) to assembly text.",
-  { "path": {"type": "string", "description": "Path to the binary file"} },
-  { "arch": {"type": "string", "description": "Architecture: arm, thumb, arm64, x86, x64"} }
-},
-{ "extract_apk",
-  "Extract an APK to a directory (unzip + decode resources).",
-  { "path": {"type": "string", "description": "Path to the APK file"} },
-  { "out_dir": {"type": "string", "description": "Output directory"} }
-},
-{ "rebuild_apk",
-  "Rebuild an APK from a decoded directory and sign it.",
-  { "dir": {"type": "string", "description": "Decoded directory"} },
-  { "output": {"type": "string", "description": "Output APK path"} },
-  { "sign": {"type": "boolean", "description": "Whether to sign the APK"} }
-},
-{ "sign_apk",
-  "Sign an unsigned APK with a generated or provided keystore.",
-  { "path": {"type": "string", "description": "Path to the unsigned APK"} }
-},
-{ "search_strings",
-  "Extract and search strings from any binary file (APK, DEX, ELF, SO).",
-  { "path": {"type": "string", "description": "Path to the binary file"} },
-  { "pattern": {"type": "string", "description": "Optional regex to filter strings"} },
-  { "min_len": {"type": "number", "description": "Minimum string length (default: 4)"} }
-}
-```
+| Tool | Inputs | Purpose |
+|---|---|---|
+| `elf_info`, `elf_symbols`, `elf_needed`, `elf_strings` | `path=` or `apk=`+`entry=` | Read-only ELF inspection/string scan |
+| `verify_apk` (alias `apk_verify`) | `path=` | ZIP integrity + v1/v2/v3/v3.1 verdicts |
+| `dex_stats` | `path=` or `apk=`+`entry=` | DEX table and code statistics |
+| `dex_refs` | `path=/apk=`, `method=/find=/class=`, `limit=` | Callers, method search, callees |
+| `dex_diff` | `path=`, `path_b=`, optional entries | Semantic DEX diff |
+| `zip_list`, `zip_info`, `zip_extract`, `zip_create`, `zip_test` | ZIP paths/dirs | Safe ZIP32 inspection, extraction and creation |
+| `sysinfo` | `interval_ms=`, `cores=` | Device-wide `/proc` memory/CPU/load |
+
+The core schema uses `analyze_apk`, `disasm_dex`, `read_axml`, `decode_apk`,
+`build_apk` and `resign_apk`; `dump_dex`, `dump_arsc`, `analyze_elf`,
+`disassemble`, `extract_apk`, `rebuild_apk`, `sign_apk` and `search_strings`
+are not registered under those names (`disassemble`/`search_strings` remain
+roadmap items). See [NATIVE_RE_TOOLS.md](NATIVE_RE_TOOLS.md) and
+[CLI_TOOLS_GUIDE.md](CLI_TOOLS_GUIDE.md) for exact arguments.
 
 ### Agent Workflow
 
@@ -956,13 +970,15 @@ User: "Find the API endpoint in this APK"
 Agent:
 1. analyze_apk("target.apk")
    → Gets package name, activities, permissions
-2. dump_dex("target.apk/classes.dex", class="Lcom/example/MainActivity;")
-   → Gets disassembly of main activity
-3. search_strings("target.apk", pattern="https?://")
-   → Finds URL strings
-4. analyze_elf("target.apk/lib/arm64-v8a/libnative.so")
-   → Checks if native libs have interesting symbols
-5. Formats results as a cohesive report
+2. decode_apk(path="target.apk", out_dir="target_src")
+   → Extracts smali and resources for inspection
+3. dex_search(path="target.apk", query="http", type="string")
+   → Finds string hits with their class/method context
+4. elf_info(apk="target.apk", entry="lib/arm64-v8a/libnative.so")
+   → Reports sections, symbols, needed libraries and hardening flags
+5. elf_strings(apk="target.apk", entry="lib/arm64-v8a/libnative.so", filter="http")
+   → Finds native URL strings
+6. Formats results as a cohesive report
 ```
 
 ---

@@ -5,7 +5,7 @@
     decode, edit, and rebuild APKs without Java, JDK, or apktool.</strong>
   </p>
   <p align="center">
-    <a href="https://github.com/GrandpaEJ/Agent-EJ/releases"><img alt="version" src="https://img.shields.io/badge/version-v0.10.0-blue"></a>
+    <a href="https://github.com/GrandpaEJ/Agent-EJ/releases"><img alt="version" src="https://img.shields.io/badge/version-v0.17.0-blue"></a>
     <a href="LICENSE"><img alt="license" src="https://img.shields.io/badge/license-GPLv3-blue"></a>
     <img alt="language" src="https://img.shields.io/badge/language-C11-00599C">
     <img alt="dependencies" src="https://img.shields.io/badge/dependencies-zero-brightgreen">
@@ -29,7 +29,7 @@
 
 **Agent-EJ** is an autonomous AI agent *and* a from-scratch Android reverse-engineering suite, both written in pure C11 with **no external runtime dependencies** — no Java, no Python, no JVM, no `libc++`. It compiles to a single static binary and runs comfortably on a $5 VPS, a Debian/Ubuntu server, or directly on an Android phone via Termux.
 
-Most APK tooling (`apktool`, `baksmali`/`smali`, `jadx`) requires a JVM and hundreds of megabytes of dependencies. Agent-EJ implements the same binary formats — **DEX, Smali, AXML, ARSC, ZIP, JAR/APK signing** — natively in C, so the full decode → edit → rebuild → sign workflow runs with a ~3 MB resident set and a binary under 300 KB.
+Most APK tooling (`apktool`, `baksmali`/`smali`, `jadx`) requires a JVM and hundreds of megabytes of dependencies. Agent-EJ implements the same binary formats — **DEX, Smali, AXML, ARSC, ZIP, JAR/APK signing** — natively in C, so the full decode → edit → rebuild → sign workflow runs with a ~3 MB resident set and a binary around 600 KB.
 
 ## Why Agent-EJ
 
@@ -48,12 +48,18 @@ A complete, native APK round-trip pipeline isolated inside [`src/android/`](src/
 | **DEX ⇄ Smali** | Full disassembler and assembler — byte-identical with `baksmali.jar`/`smali.jar` output | ✅ Complete |
 | **AXML** | Binary XML decode *and* encode (`AndroidManifest.xml`, layouts, drawables) | ✅ Complete |
 | **ARSC** | `resources.arsc` decode to editable `res/values/*.xml`, and re-compile edits back | ✅ Complete |
-| **ZIP / APK container** | Extraction, packing, zipalign (4-byte alignment) | ✅ Complete |
+| **ZIP / APK container** | Extraction, packing, zipalign (4-byte alignment); safe `zip_*` CLI tools | ✅ Complete |
 | **APK Signing** | JAR v1 (SHA-1/SHA-256, apksigner-compatible digest selection) and APK Signature Scheme v2/v3 | ✅ Complete |
+| **ELF analysis** | Read-only native `.so`/ELF inspector: sections, symbols, `DT_NEEDED`, soname and hardening flags | ✅ Read-only |
+| **APK verification** | Native ZIP integrity, v1 digest consistency and v2/v3/v3.1 RSA checks | ✅ v1 CMS unverified |
+| **DEX analysis** | Stats, callers/find/callees and semantic DEX diff | ✅ Native |
+| **Diagnostics** | Process RSS/CPU metrics and device `/proc` memory/CPU/load snapshot | ✅ Native |
 | **ADB client** | Native Android Debug Bridge protocol — install, push/pull, shell, logcat, uninstall | ✅ Complete |
 | **Signature killer** | MT/NP-style verification bypass: method stubbing, `PackageInfo`/`SigningInfo` runtime hijack, hardcoded digest rewriting, and native/asset digest patching | ✅ Complete |
 
 The entire pipeline runs **in-process** — no `apktool`, no `jarsigner`, no shelling out to Java — and decodes/rebuilds multidex apps with 10,000+ classes while staying stable across repeated round trips.
+
+The same binary also has read-only ELF inspection, native APK verification, DEX statistics/cross-references/diffs, safe ZIP tools, and process/device CPU-RAM sampling. See **[docs/NATIVE_RE_TOOLS.md](docs/NATIVE_RE_TOOLS.md)** for exact flags, output fields, caps and the v1-CMS caveat.
 
 ### Autonomous AI Orchestration
 - **Dynamic Skill Engine** — register new tools at runtime by dropping a JSON schema (`skills/<name>.json`) and an executable script into `skills/`, no recompilation needed.
@@ -70,7 +76,7 @@ The entire pipeline runs **in-process** — no `apktool`, no `jarsigner`, no she
 ### Build
 
 ```bash
-# Release build — optimized, stripped, statically linked (~290 KB)
+# Release build — optimized, stripped, statically linked (~600 KB)
 make release
 
 # Or a minimal embedded build (~80 KB, CLI tools only)
@@ -195,7 +201,7 @@ make clean
 # Debug build — full debug info, unoptimized (~6 MB)
 make
 
-# Release build — optimized, stripped, static (~290 KB)
+# Release build — optimized, stripped, static (~600 KB)
 make release
 
 # Nano build — single-command compile, no obj/ directory
@@ -246,7 +252,7 @@ Measured against real APKs (not synthetic fixtures), with wall-clock and peak RS
 
 | Metric | Value |
 |---|---|
-| **Release binary** | **337 KB** (full feature set, stripped, static `musl`) |
+| **Release binary** | **601 KiB / 615,752 bytes** (full feature set, stripped, static `musl`) |
 | **Idle process floor** | **748 KB** RSS, < 1 ms |
 | **`decode_apk`** (DEX+AXML+ARSC → editable tree) | peak RSS stays **~20–27 MB** from 120 to 17,131 classes |
 | **`decode_apk` vs `baksmali.jar`**, same 7,193-class DEX | ~1.2x slower wall clock, **~15x less memory** |
@@ -265,6 +271,7 @@ Measured against real APKs (not synthetic fixtures), with wall-clock and peak RS
 | [docs/AXML_INTERNALS.md](docs/AXML_INTERNALS.md) | Binary XML (AXML) parser/encoder internals |
 | [docs/ARSC_INTERNALS.md](docs/ARSC_INTERNALS.md) | `resources.arsc` format and recompilation internals |
 | [docs/APK_SIGNER.md](docs/APK_SIGNER.md) | JAR v1 / APK Signature Scheme v2/v3 signing internals |
+| [docs/NATIVE_RE_TOOLS.md](docs/NATIVE_RE_TOOLS.md) | ELF analysis, APK verification, DEX xref/diff, safe ZIP tools, CPU-RAM measurement, fuzzing status |
 | [docs/CLI_TOOLS_GUIDE.md](docs/CLI_TOOLS_GUIDE.md) | Full CLI tool reference (ADB, APK, ZIP, RE utilities) |
 | [docs/AGENT_CORE.md](docs/AGENT_CORE.md) | AI agent loop, skills engine, memory, sessions |
 | [CHANGELOG.md](CHANGELOG.md) | Full release history, including every bug found/fixed during stress-testing |
