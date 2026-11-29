@@ -11,7 +11,7 @@ LDFLAGS = $(LTO)
 # object that includes it (stale layouts otherwise link and crash at runtime).
 DEPFLAGS = -MMD -MP
 
-SRC_DIRS = src src/core src/net src/tools src/formats src/formats/zip src/formats/elf src/android src/android/smali src/android/adb src/android/axml src/android/dex src/android/apk src/android/arsc src/android/sigkill src/crypto
+SRC_DIRS = src src/core src/net src/tools src/formats src/formats/archive src/formats/zip src/formats/elf src/android src/android/smali src/android/adb src/android/axml src/android/dex src/android/apk src/android/arsc src/android/sigkill src/crypto
 VENDOR_DIR = vendor
 OBJ_DIR = obj
 

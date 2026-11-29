@@ -25,7 +25,27 @@ static const ext_entry ext_table[] = {
     { "dex_refs",    execute_dex_refs    },
     { "dex_diff",    execute_dex_diff    },
     { "verify_apk",  execute_verify_apk  },
-    { "apk_verify",  execute_verify_apk  }
+    { "apk_verify",  execute_verify_apk  },
+    { "proc_list",   execute_proc_list   },
+    { "proc_info",   execute_proc_info   },
+    { "proc_kill",   execute_proc_kill   },
+    { "term_exec",   execute_term_exec   },
+    { "ftp_serve",   execute_ftp_serve   },
+    { "apk_icon_list",    execute_apk_icon_list    },
+    { "apk_icon_replace", execute_apk_icon_replace },
+    { "hash_file",   execute_hash_file   },
+    { "batch_rename", execute_batch_rename },
+    { "chmod_path",  execute_chmod_path  },
+    { "chown_path",  execute_chown_path  },
+    { "find_duplicates", execute_find_duplicates },
+    { "disk_usage",  execute_disk_usage  },
+    { "split_file",  execute_split_file  },
+    { "join_file",   execute_join_file   },
+    { "archive_list",     execute_archive_list     },
+    { "archive_extract",  execute_archive_extract  },
+    { "archive_create",   execute_archive_create   },
+    { "gzip_compress",    execute_gzip_compress    },
+    { "gzip_decompress",  execute_gzip_decompress  }
 };
 
 char *tools_execute_ext(const char *name, cJSON *args)

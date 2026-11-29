@@ -53,6 +53,26 @@ char* execute_dex_stats(cJSON* args);
 char* execute_dex_refs(cJSON* args);
 char* execute_dex_diff(cJSON* args);
 char* execute_verify_apk(cJSON* args);
+char* execute_proc_list(cJSON* args);
+char* execute_proc_info(cJSON* args);
+char* execute_proc_kill(cJSON* args);
+char* execute_term_exec(cJSON* args);
+char* execute_ftp_serve(cJSON* args);
+char* execute_apk_icon_list(cJSON* args);
+char* execute_apk_icon_replace(cJSON* args);
+char* execute_hash_file(cJSON* args);
+char* execute_batch_rename(cJSON* args);
+char* execute_chmod_path(cJSON* args);
+char* execute_chown_path(cJSON* args);
+char* execute_find_duplicates(cJSON* args);
+char* execute_disk_usage(cJSON* args);
+char* execute_split_file(cJSON* args);
+char* execute_join_file(cJSON* args);
+char* execute_archive_list(cJSON* args);
+char* execute_archive_extract(cJSON* args);
+char* execute_archive_create(cJSON* args);
+char* execute_gzip_compress(cJSON* args);
+char* execute_gzip_decompress(cJSON* args);
 
 // Helpers
 int resolve_default_key_path(char *out, size_t cap);

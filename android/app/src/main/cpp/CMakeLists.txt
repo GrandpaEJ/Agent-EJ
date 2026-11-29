@@ -19,15 +19,24 @@ add_compile_options(
     -Wno-unused-function
 )
 
-# The non-agentic core: format parsers, APK pipeline and crypto only.
-# No tools/, net/ or core/ (those pull in cJSON, sockets and the agent loop).
+# The non-agentic core: format parsers, APK pipeline, native utilities and the
+# FTP server only.  No tools/ (cJSON) and no agent loop.
 file(GLOB EJ_CORE_SRC CONFIGURE_DEPENDS
+    ${EJ_ROOT}/src/formats/archive/*.c
     ${EJ_ROOT}/src/formats/zip/*.c
     ${EJ_ROOT}/src/formats/elf/*.c
     ${EJ_ROOT}/src/core/metrics.c
     ${EJ_ROOT}/src/core/arena.c
     ${EJ_ROOT}/src/core/mmap_file.c
     ${EJ_ROOT}/src/core/sysinfo.c
+    ${EJ_ROOT}/src/core/procman.c
+    ${EJ_ROOT}/src/core/term.c
+    ${EJ_ROOT}/src/core/md5.c
+    ${EJ_ROOT}/src/core/fileutil.c
+    ${EJ_ROOT}/src/core/fileutil_hash.c
+    ${EJ_ROOT}/src/core/fileutil_rename.c
+    ${EJ_ROOT}/src/core/fileutil_scan.c
+    ${EJ_ROOT}/src/net/ftp_server*.c
     ${EJ_ROOT}/src/android/axml/*.c
     ${EJ_ROOT}/src/android/arsc/*.c
     ${EJ_ROOT}/src/android/dex/*.c
