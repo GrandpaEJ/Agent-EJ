@@ -78,17 +78,22 @@ static int expand_num(const char *tpl, int num, char *out, size_t cap) {
         if (put(out, cap, &o, nb, (size_t)nl)) return -1;
         i = k + 1;
     }
-    out[o] = 0;
-    return 0;
+    out[o] = 0; return 0;
 }
 
 static int make_target(const ctx *c, const char *dir, const char *name,
                        char *full, size_t cap, char *new_name, size_t ncap) {
     char body[512], tmpl[1024];
     if (replace_all(name, c->pat, c->rep, body, sizeof(body))) return -1;
-    int n = snprintf(tmpl, sizeof(tmpl), "%s%s%s", c->pre, body, c->suf);
+    size_t slen = strlen(body); char *ext = body + slen;
+    char *dot = strrchr(body, '.');
+    if (dot && dot != body && dot[1]) { slen = (size_t)(dot - body); ext = dot; }
+    int n = snprintf(tmpl, sizeof(tmpl), "%s%.*s%s", c->pre, (int)slen, body, c->suf);
     if (n < 0 || (size_t)n >= sizeof(tmpl)) return -1;
     if (expand_num(tmpl, c->num, new_name, ncap)) return -1;
+    size_t nl = strlen(new_name), el = strlen(ext);
+    if (nl + el >= ncap) return -1;
+    memcpy(new_name + nl, ext, el + 1);
     if (!*new_name || strlen(new_name) > FU_NAME || !strcmp(new_name, ".") ||
         !strcmp(new_name, "..") || strchr(new_name, '/')) return -1;
     return join_path(dir, new_name, full, cap);

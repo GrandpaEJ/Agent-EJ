@@ -268,6 +268,31 @@ static void test_rename(const char *base) {
     join(np, sizeof(np), ndir, "file_008_y.dat"); CHECK(exists(np));
     free(rep);
 
+    /* prefix/suffix wrap the stem, never the extension */
+    char sdir[1024], sp[1024];
+    join(sdir, sizeof(sdir), base, "suffix"); mkdir(sdir, 0755);
+    join(sp, sizeof(sp), sdir, "a.txt"); CHECK(write_str(sp, "a") == 0);
+    join(sp, sizeof(sp), sdir, "b.tar.gz"); CHECK(write_str(sp, "b") == 0);
+    join(sp, sizeof(sp), sdir, ".hidden"); CHECK(write_str(sp, "h") == 0);
+    rep = NULL;
+    rc = batch_rename(sdir, "", "", "pre_", "_x", 1, 0, 0, &st, &rep);
+    CHECK(rc == 0 && st.renamed == 3);
+    join(sp, sizeof(sp), sdir, "pre_a_x.txt"); CHECK(exists(sp));
+    join(sp, sizeof(sp), sdir, "pre_b.tar_x.gz"); CHECK(exists(sp));
+    join(sp, sizeof(sp), sdir, "pre_.hidden_x"); CHECK(exists(sp));
+    join(sp, sizeof(sp), sdir, "pre_a.txt_x"); CHECK(!exists(sp));
+    free(rep);
+
+    /* the %d counter stays in the stem when the extension changes */
+    char tdir[1024], tp[1024];
+    join(tdir, sizeof(tdir), base, "stemnum"); mkdir(tdir, 0755);
+    join(tp, sizeof(tp), tdir, "a.txt"); CHECK(write_str(tp, "a") == 0);
+    rep = NULL;
+    rc = batch_rename(tdir, ".txt", ".md", "n%03d_", "_z", 1, 0, 0, &st, &rep);
+    CHECK(rc == 0 && st.renamed == 1);
+    join(tp, sizeof(tp), tdir, "n001_a_z.md"); CHECK(exists(tp));
+    free(rep);
+
     /* collision: whole batch is skipped and nothing is clobbered */
     char cdir[1024], cp[1024];
     join(cdir, sizeof(cdir), base, "collide"); mkdir(cdir, 0755);
@@ -333,6 +358,69 @@ static void test_perms(const char *base) {
     CHECK(chown_path(p, (long)getuid(), (long)getgid(), 0, &st) == 0);
     CHECK(st.changed == 1 && st.failed == 0);
     CHECK(lstat(p, &sb) == 0 && sb.st_uid == getuid() && sb.st_gid == getgid());
+}
+
+static void chmod_case(const char *path, int is_string, double num,
+                       const char *text, int want_status, unsigned want_bits,
+                       const char *want_mode) {
+    cJSON *a = cJSON_CreateObject();
+    CHECK(a != NULL);
+    if (!a) return;
+    cJSON_AddStringToObject(a, "path", path);
+    if (is_string) cJSON_AddStringToObject(a, "mode", text);
+    else cJSON_AddNumberToObject(a, "mode", num);
+    char *r = execute_chmod_path(a);
+    cJSON_Delete(a);
+    CHECK(r != NULL);
+    if (!r) return;
+    cJSON *j = jparse(r);
+    if (j) {
+        CHECK(jnum(j, "status") == (double)want_status);
+        if (want_status == 0) {
+            CHECK(strcmp(jstr(j, "mode"), want_mode) == 0);
+            struct stat sb;
+            CHECK(lstat(path, &sb) == 0);
+            CHECK((sb.st_mode & 07777) == want_bits);
+        } else {
+            CHECK(strstr(jstr(j, "error"), "mode") != NULL);
+        }
+        cJSON_Delete(j);
+    }
+    free(r);
+}
+
+static void test_modes(const char *base) {
+    char p[1024];
+    join(p, sizeof(p), base, "modefile");
+    CHECK(write_str(p, "m") == 0);
+
+    /* numeric octal digits: 755 -> 0755 */
+    chmod_case(p, 0, 755, NULL, 0, 0755, "0755");
+    /* string, with and without the optional leading zero */
+    chmod_case(p, 1, 0, "0755", 0, 0755, "0755");
+    chmod_case(p, 1, 0, "755", 0, 0755, "0755");
+    /* CLI base-0 parse of mode=0755 becomes number 493 */
+    chmod_case(p, 0, 493, NULL, 0, 0755, "0755");
+    /* zero and full 12-bit mode */
+    chmod_case(p, 0, 0, NULL, 0, 0, "0000");
+    chmod_case(p, 1, 0, "07777", 0, 07777, "7777");
+    chmod_case(p, 0, 4095, NULL, 0, 07777, "7777");
+    /* invalid octal digits are rejected with an explanatory error */
+    chmod_case(p, 1, 0, "999", 1, 0, NULL);
+    chmod_case(p, 0, 999, NULL, 1, 0, NULL);
+    chmod_case(p, 1, 0, "8", 1, 0, NULL);
+    chmod_case(p, 0, 4096, NULL, 1, 0, NULL);
+
+    cJSON *a = cJSON_CreateObject();
+    CHECK(a != NULL);
+    if (a) {
+        cJSON_AddStringToObject(a, "path", p);
+        char *r = execute_chmod_path(a);
+        CHECK(r != NULL);
+        if (r) { check_status(r, 1); free(r); }
+        cJSON_Delete(a);
+    }
+    CHECK(chmod(p, 0644) == 0);
 }
 
 static void test_duplicates(const char *base) {
@@ -605,6 +693,7 @@ int main(void) {
     test_hash(base);
     test_rename(base);
     test_perms(base);
+    test_modes(base);
     test_duplicates(base);
     test_disk_usage(base);
     test_split_join(base);
