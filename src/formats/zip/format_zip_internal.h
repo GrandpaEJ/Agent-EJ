@@ -72,6 +72,15 @@ struct zip_archive {
 };
 
 // Inflate from format_zip_inflate.c
+/* Inflate a raw RFC 1951 stream into a malloc'd buffer, never producing more
+ * than max_out bytes. On success returns the buffer and writes its length to
+ * *out_size (which is <= max_out); the caller owns/frees it. On malformed
+ * input, OOM, or a stream that would exceed max_out, returns NULL and sets
+ * *out_size = 0. Use this whenever the expected size is known (ZIP headers).
+ * zip_inflate() is the compatibility wrapper for callers with no declared
+ * size; it applies ZIP_INFLATE_DEFAULT_MAX (256 MiB unless overridden). */
+void *zip_inflate_capped(const uint8_t *in, size_t in_len, size_t max_out,
+                         size_t *out_size);
 void *zip_inflate(const uint8_t *in, size_t in_len, size_t *out_size);
 
 // Deflate (format_zip_deflate.c, format_zip_huff.c)

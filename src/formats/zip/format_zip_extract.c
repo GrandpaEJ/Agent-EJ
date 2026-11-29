@@ -4,6 +4,10 @@
 #include <string.h>
 #include <stdio.h>
 
+/* Per-entry ceiling for extraction, independent of an attacker-controlled
+ * header size. Matches the inflater's default cap. */
+#define ZIP_EXTRACT_MAX_ENTRY ((size_t)256 << 20)
+
 static int make_dirs(const char *path) {
     char tmp[1024];
     snprintf(tmp, sizeof(tmp), "%s", path);
@@ -14,32 +18,60 @@ static int make_dirs(const char *path) {
 }
 
 void *zip_extract_entry(zip_archive *za, int index, size_t *out_size) {
-    if (!za || index < 0 || index >= za->num_entries) { printf("invalid za or index\n"); return NULL; }
+    if (!za || !out_size || index < 0 || index >= za->num_entries) return NULL;
+    *out_size = 0;
     struct zip_entry *e = &za->entries[index];
-    if (e->lh_offset + sizeof(lfh_t) > za->size) { printf("lh_offset out of bounds\n"); return NULL; }
 
-    lfh_t *lfh = (lfh_t *)(za->data + e->lh_offset);
-    if (lfh->sig != LFH_SIG) { printf("lfh sig mismatch %x\n", lfh->sig); return NULL; }
+    /* Validate the local header against the central-directory entry before
+     * trusting any size or offset. All arithmetic is size_t based. */
+    size_t lh = e->lh_offset;
+    if (lh > za->size || sizeof(lfh_t) > za->size - lh) return NULL;
+    const lfh_t *lfh = (const lfh_t *)(za->data + lh);
+    if (lfh->sig != LFH_SIG || lfh->method != e->method) return NULL;
+    if (lfh->flags & 1) return NULL;              /* encrypted */
+    if (e->comp_size == 0xffffffffu || e->uncomp_size == 0xffffffffu ||
+        lfh->comp_size == 0xffffffffu || lfh->uncomp_size == 0xffffffffu)
+        return NULL;                              /* ZIP64 unsupported */
 
-    uint32_t data_off = e->lh_offset + sizeof(lfh_t) + lfh->name_len + lfh->extra_len;
-    if (data_off + lfh->comp_size > za->size) { printf("data_off + comp_size > za->size\n"); return NULL; }
+    size_t hdr = sizeof(lfh_t);
+    if ((size_t)lfh->name_len > za->size - lh - hdr) return NULL;
+    size_t data_off = lh + hdr + lfh->name_len;
+    if ((size_t)lfh->extra_len > za->size - data_off) return NULL;
+    data_off += lfh->extra_len;
+
+    if (lfh->name_len != e->name_len || !e->name ||
+        memcmp(za->data + lh + hdr, e->name, e->name_len) != 0) return NULL;
+    if (!(lfh->flags & 8)) {                       /* no data descriptor */
+        if (lfh->comp_size != e->comp_size ||
+            lfh->uncomp_size != e->uncomp_size) return NULL;
+    } else if (e->comp_size == 0 && e->uncomp_size == 0) {
+        return NULL;                              /* sizes not recoverable */
+    }
+    if ((size_t)e->comp_size > za->size - data_off) return NULL;
+    if (e->uncomp_size > ZIP_EXTRACT_MAX_ENTRY) return NULL;
     uint8_t *comp_data = za->data + data_off;
 
     if (e->method == 0) {
+        if (e->comp_size != e->uncomp_size) return NULL;
         void *out = malloc(e->uncomp_size > 0 ? e->uncomp_size : 1);
-        if (!out) { printf("malloc failed\n"); return NULL; }
-        if (e->uncomp_size > 0) {
-            memcpy(out, comp_data, e->uncomp_size);
-        }
+        if (!out) return NULL;
+        if (e->uncomp_size > 0) memcpy(out, comp_data, e->uncomp_size);
         *out_size = e->uncomp_size;
         return out;
     } else if (e->method == 8) {
-        if (e->uncomp_size == 0) {
-            *out_size = 0;
-            return malloc(1);
+        if (e->uncomp_size == 0 && e->comp_size == 0) {
+            void *out = malloc(1);
+            if (out) *out_size = 0;
+            return out;
         }
-        void* out = zip_inflate(comp_data, e->comp_size, out_size);
-        if (!out) { return NULL; }
+        size_t got = 0;
+        void *out = zip_inflate_capped(comp_data, e->comp_size,
+                                       e->uncomp_size, &got);
+        if (!out || got != e->uncomp_size) {
+            free(out);
+            return NULL;
+        }
+        *out_size = got;
         return out;
     }
     return NULL;
