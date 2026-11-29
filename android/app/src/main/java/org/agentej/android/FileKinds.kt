@@ -1,7 +1,7 @@
 package org.agentej.android
 
 
-enum class FileKind { DIR, TEXT, XML, IMAGE, APK, SPLITS, ARCHIVE, DEX, ARSC, AUDIO, VIDEO, PDF, UNKNOWN }
+enum class FileKind { DIR, TEXT, XML, IMAGE, APK, SPLITS, ARCHIVE, DEX, ARSC, ELF, AUDIO, VIDEO, PDF, UNKNOWN }
 
 /** Everything the app can do to one file or folder; [label] is what the menus show. */
 enum class Act(val label: String) {
@@ -14,6 +14,7 @@ enum class Act(val label: String) {
     INSTALL("Install"),
     DECODE("Decode to project"),
     SIGN("Sign"),
+    VERIFY_APK("Verify signature"),
     REPAIR_APK("Repair (anti-tamper)"),
     SIGKILL("Kill signature check"),
     MERGE("Merge splits → APK"),
@@ -21,6 +22,7 @@ enum class Act(val label: String) {
     DEX2SMALI("Dex2Smali"),
     DEX_REPAIR("Repair dex"),
     DEX_INFO("Dex property"),
+    ELF("ELF analyzer"),
     AXML_VIEW("Decode binary XML"),
     AXML_ENCODE("Encode to binary XML"),
     AXML_REPAIR("Repair binary XML"),
@@ -57,6 +59,7 @@ object FileKinds {
             ext in setOf("zip", "jar", "aar") -> FileKind.ARCHIVE
             ext == "dex" -> FileKind.DEX
             ext == "arsc" -> FileKind.ARSC
+            ext in setOf("so", "elf", "o") -> FileKind.ELF
             ext in audio -> FileKind.AUDIO
             ext in video -> FileKind.VIDEO
             ext == "pdf" -> FileKind.PDF
@@ -71,12 +74,13 @@ object FileKinds {
      */
     fun actions(kind: FileKind, inArchive: Boolean, dirHint: DirHint = DirHint.PLAIN): List<Act> = when (kind) {
         FileKind.APK -> if (inArchive) listOf(Act.ARCHIVE, Act.HEX)
-            else listOf(Act.ARCHIVE, Act.DEX_BROWSE, Act.INSTALL, Act.APK_TOOLS, Act.DECODE, Act.SIGN, Act.REPAIR_APK, Act.SIGKILL)
+            else listOf(Act.ARCHIVE, Act.DEX_BROWSE, Act.INSTALL, Act.APK_TOOLS, Act.DECODE, Act.SIGN, Act.VERIFY_APK, Act.REPAIR_APK, Act.SIGKILL)
         FileKind.SPLITS -> if (inArchive) listOf(Act.ARCHIVE) else listOf(Act.MERGE, Act.ARCHIVE)
         FileKind.DEX -> if (inArchive) listOf(Act.DEX_BROWSE, Act.DEX2SMALI, Act.DEX_INFO, Act.HEX)
             else listOf(Act.DEX_BROWSE, Act.DEX2SMALI, Act.DEX_REPAIR, Act.DEX_INFO, Act.HEX)
         FileKind.ARSC -> if (inArchive) listOf(Act.ARSC_TRANSLATE, Act.ARSC_STRINGS, Act.HEX)
             else listOf(Act.ARSC_TRANSLATE, Act.ARSC_STRINGS, Act.ARSC_TOML, Act.HEX)
+        FileKind.ELF -> listOf(Act.ELF, Act.HEX)
         FileKind.XML -> if (inArchive) listOf(Act.AXML_VIEW, Act.TEXT, Act.HEX)
             else listOf(Act.TEXT, Act.AXML_VIEW, Act.AXML_ENCODE, Act.AXML_REPAIR)
         FileKind.DIR -> when (dirHint) {
@@ -93,7 +97,7 @@ object FileKinds {
 
     /** Built-in viewers offered by "Open with…" regardless of the extension. */
     fun builtIns(inArchive: Boolean): List<Act> = listOf(
-        Act.TEXT, Act.HEX, Act.IMAGE, Act.ARCHIVE, Act.DEX_BROWSE, Act.AXML_VIEW, Act.ARSC_STRINGS
+        Act.TEXT, Act.HEX, Act.IMAGE, Act.ARCHIVE, Act.DEX_BROWSE, Act.ELF, Act.AXML_VIEW, Act.ARSC_STRINGS
     ) + if (inArchive) emptyList() else listOf(Act.APK_TOOLS, Act.MERGE)
 }
 

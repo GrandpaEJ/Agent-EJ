@@ -99,4 +99,32 @@ object Native {
     external fun apkRepair(input: String, outApk: String): String
     external fun deobfRename(decodedDir: String): String
     external fun sigKill(input: String, outApk: String): String
+
+    // metrics / diagnostics
+    /** One-line process JSON (pid, threads, rss, vm, cpu, wall), or "-1\tdetail". */
+    external fun metricsRead(): String
+
+    // system monitor
+    /** Device-wide memory/load and cumulative CPU times; poll and diff total_ms/busy_ms for instantaneous %. */
+    external fun sysinfoRead(): String
+
+    // elf
+    /** Human report for a plain ELF, or [entry] inside [path]; "" when it does not parse. */
+    external fun elfReport(path: String, entry: String?): String
+    /** Rows "idx\tname\ttype\taddr\toffset\tsize\tflags"; addr/offset/size/flags in hex. */
+    external fun elfSections(path: String, entry: String?): Array<String>?
+    /** Rows "bind\ttype\tvalue\tsize\tname" (dynsym then symtab), limited by [limit]. */
+    external fun elfSymbols(path: String, entry: String?, limit: Int): Array<String>?
+    /** DT_NEEDED library names (capped at 4096); use elfReport for the soname. */
+    external fun elfNeeded(path: String, entry: String?): Array<String>?
+
+    // analysis
+    /** One-line JSON verdict (v1/v2/v3/v3.1, zip, cert, sdk range); "-1\tdetail" when unreadable. */
+    external fun verifyApk(path: String): String
+    /** DEX counters as JSON (plain .dex, or [entry] inside an APK); "-1\tdetail" on a bad image. */
+    external fun dexStats(path: String, entry: String?): String
+    /** mode: "callers" | "find" | "callees"; query: method sig / substring / class descriptor. */
+    external fun dexRefs(path: String, entry: String?, mode: String, query: String, limit: Int): String
+    /** Semantic JSON diff of two DEX images; "-1\tdetail" when either image is unreadable. */
+    external fun dexDiff(pathA: String, entryA: String?, pathB: String, entryB: String?): String
 }

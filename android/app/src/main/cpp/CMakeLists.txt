@@ -21,8 +21,13 @@ add_compile_options(
 
 # The non-agentic core: format parsers, APK pipeline and crypto only.
 # No tools/, net/ or core/ (those pull in cJSON, sockets and the agent loop).
-file(GLOB EJ_CORE_SRC
+file(GLOB EJ_CORE_SRC CONFIGURE_DEPENDS
     ${EJ_ROOT}/src/formats/zip/*.c
+    ${EJ_ROOT}/src/formats/elf/*.c
+    ${EJ_ROOT}/src/core/metrics.c
+    ${EJ_ROOT}/src/core/arena.c
+    ${EJ_ROOT}/src/core/mmap_file.c
+    ${EJ_ROOT}/src/core/sysinfo.c
     ${EJ_ROOT}/src/android/axml/*.c
     ${EJ_ROOT}/src/android/arsc/*.c
     ${EJ_ROOT}/src/android/dex/*.c
@@ -32,7 +37,7 @@ file(GLOB EJ_CORE_SRC
     ${EJ_ROOT}/src/crypto/*.c
 )
 
-file(GLOB EJ_JNI_SRC ${CMAKE_CURRENT_SOURCE_DIR}/*.c)
+file(GLOB EJ_JNI_SRC CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/*.c)
 
 add_library(ejcore SHARED ${EJ_CORE_SRC} ${EJ_JNI_SRC})
 

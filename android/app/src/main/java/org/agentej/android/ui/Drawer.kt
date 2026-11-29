@@ -18,6 +18,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -45,13 +46,14 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.agentej.android.Native
 import org.agentej.android.Prefs
+import org.agentej.android.Route
 import org.agentej.android.Util
 import org.agentej.android.Workspace
 
 private data class Volume(val used: Long, val total: Long)
 
 @Composable
-fun DrawerContent(current: String, prefs: Prefs, onOpen: (String) -> Unit) {
+fun DrawerContent(current: String, prefs: Prefs, onOpen: (String) -> Unit, onRoute: (Route) -> Unit) {
     val context = LocalContext.current
     val home = remember { Native.homePath() }
     val appDir = remember { context.filesDir.absolutePath }
@@ -86,6 +88,12 @@ fun DrawerContent(current: String, prefs: Prefs, onOpen: (String) -> Unit) {
             DrawerRow(EjIcons.Folder, "EJ workspace", null, cur == ws, sub = "Decoded projects, output") { onOpen(ws) }
             DrawerRow(Icons.Default.Lock, "App files", null, cur == appDir, sub = "Private · keys, temp output") { onOpen(appDir) }
             DrawerRow(Icons.Default.Home, "Root  /", null, cur == "/") { onOpen("/") }
+
+            HorizontalDivider(Modifier.padding(top = 6.dp), color = MaterialTheme.colorScheme.outlineVariant)
+            Section("Tools")
+            DrawerRow(Icons.Default.Info, "Diagnostics", null, false, sub = "Process memory and CPU") {
+                onRoute(Route.Diagnostics)
+            }
 
             HorizontalDivider(Modifier.padding(top = 6.dp), color = MaterialTheme.colorScheme.outlineVariant)
             Section("Bookmarks")

@@ -151,6 +151,7 @@ fun Commander(
             Act.TEXT, Act.AXML_VIEW, Act.DEX_INFO, Act.ARSC_STRINGS -> viewText(a, t)
             Act.HEX -> push(Route.Hex(t))
             Act.IMAGE -> push(Route.Image(t))
+            Act.ELF -> push(Route.Elf(t))
             Act.DEX_BROWSE -> {
                 val arc = t.archive ?: t.path
                 if (t.kind == FileKind.APK && !t.inArchive || DexFiles.isRootDex(t.entry)) scope.launch {
@@ -163,6 +164,7 @@ fun Commander(
                 } else push(Route.Dex(DexSource(arc, listOf(t.entry ?: ""))))
             }
             Act.APK_TOOLS -> push(Route.Apk(t.path))
+            Act.VERIFY_APK -> push(Route.Verify(t.path))
             Act.ARSC_TRANSLATE -> push(Route.Translate(t.archive ?: t.path, t.entry ?: ""))
             Act.INSTALL -> External.install(context, t.path)?.let { note(it) }
             Act.EXTERNAL -> external(t, null)
@@ -185,6 +187,7 @@ fun Commander(
                 if (plain != null) push(Route.Text(plain.first, plain.second, t.path)) else act(Act.AXML_VIEW, t)
             }
             FileKind.IMAGE -> act(Act.IMAGE, t)
+            FileKind.ELF -> act(Act.ELF, t)
             FileKind.AUDIO, FileKind.VIDEO, FileKind.PDF ->
                 if (t.inArchive) popup = Popup.OpenWith(t) else act(Act.EXTERNAL, t)
             FileKind.APK -> if (t.inArchive) popup = Popup.Type(t, FileKinds.actions(t.kind, true)) else { s.apkSig = false; s.apkInfo = t.path }

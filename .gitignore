@@ -26,6 +26,7 @@ test.jks
 /apk/
 *.apk
 *.jar
+!android/gradle/wrapper/gradle-wrapper.jar
 
 # Plans and state tracking
 *plan*.md

@@ -56,16 +56,20 @@ import org.agentej.android.ui.Commander
 import org.agentej.android.ui.DexEditorScreen
 import org.agentej.android.ui.DexEditorState
 import org.agentej.android.ui.DexSource
+import org.agentej.android.ui.DiagnosticsScreen
 import org.agentej.android.ui.DrawerContent
+import org.agentej.android.ui.ElfScreen
 import org.agentej.android.ui.HexScreen
 import org.agentej.android.ui.TranslateScreen
 import org.agentej.android.ui.ImageScreen
 import org.agentej.android.ui.Pane
 import org.agentej.android.ui.ViewerScreen
+import org.agentej.android.ui.VerifyScreen
 
 /** Screens opened over the file panes. */
 sealed class Route {
     data class Apk(val path: String) : Route()
+    data class Verify(val path: String) : Route()
     /** [source] is the on-disk file when the text is editable, null for decoded/derived text. */
     data class Text(
         val title: String, val body: String, val source: String? = null, val line: Int = -1, val needle: String? = null,
@@ -74,7 +78,9 @@ sealed class Route {
     data class Hex(val target: Target) : Route()
     data class Translate(val archive: String, val entry: String) : Route()
     data class Image(val target: Target) : Route()
+    data class Elf(val target: Target) : Route()
     class Dex(src: DexSource) : Route() { val state = DexEditorState(src) }
+    data object Diagnostics : Route()
 }
 
 /** A back-stack slot; [id] keys its saved UI state (scroll position, tabs). */
@@ -179,12 +185,19 @@ private fun Shell() {
         gesturesEnabled = top == null || drawer.isOpen,
         scrimColor = androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.5f),
         drawerContent = {
-            DrawerContent(current = panes[active].path, prefs = prefs, onOpen = { path ->
-                scope.launch { drawer.close() }
-                overlays.forEach { (it.route as? Route.Dex)?.state?.close(); saver.removeState(it.id) }
-                overlays.clear()
-                panes[active].open(path)
-            })
+            DrawerContent(
+                current = panes[active].path, prefs = prefs,
+                onOpen = { path ->
+                    scope.launch { drawer.close() }
+                    overlays.forEach { (it.route as? Route.Dex)?.state?.close(); saver.removeState(it.id) }
+                    overlays.clear()
+                    panes[active].open(path)
+                },
+                onRoute = { route ->
+                    scope.launch { drawer.close() }
+                    push(route)
+                }
+            )
         }
     ) {
         if (top == null) {
@@ -201,11 +214,14 @@ private fun Shell() {
                 is Route.Apk -> ApkScreen(apkPath = route.path, onBack = pop, onView = { t, b, e ->
                     push(if (e == null) Route.Text(t, b) else AxmlText.route(t, b, route.path, e))
                 })
+                is Route.Verify -> VerifyScreen(route.path, onBack = pop)
                 is Route.Text -> ViewerScreen(route.title, route.body, route.source, onBack = pop, focusLine = route.line, focusText = route.needle, onSave = route.onSave, savedNote = route.savedNote)
                 is Route.Hex -> HexScreen(route.target, onBack = pop)
                 is Route.Translate -> TranslateScreen(route.archive, route.entry, onBack = pop)
                 is Route.Image -> ImageScreen(route.target, onBack = pop)
+                is Route.Elf -> ElfScreen(route.target, onBack = pop)
                 is Route.Dex -> DexEditorScreen(route.state, onBack = pop, onView = { t, b, l, n, save -> push(Route.Text(t, b, line = l, needle = n, onSave = save)) })
+                is Route.Diagnostics -> DiagnosticsScreen(onBack = pop)
             }
         }
     }
