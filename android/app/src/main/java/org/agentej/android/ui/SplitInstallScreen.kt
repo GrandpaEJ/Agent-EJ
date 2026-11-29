@@ -71,14 +71,14 @@ private data class SplitOutcome(val kind: SplitOutcomeKind, val title: String, v
  * session. The system installer owns signature checks and the final prompt.
  */
 @Composable
-fun SplitInstallScreen(onBack: () -> Unit) {
+fun SplitInstallScreen(initialPath: String = "", onBack: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val installer = remember(context) { SplitInstaller(context) }
     val main = remember { Handler(Looper.getMainLooper()) }
     val lifecycleOwner = LocalLifecycleOwner.current
 
-    var path by rememberSaveable { mutableStateOf("") }
+    var path by rememberSaveable { mutableStateOf(initialPath) }
     var scanning by remember { mutableStateOf(false) }
     var set by remember { mutableStateOf<SplitSet?>(null) }
     var scanError by remember { mutableStateOf<String?>(null) }

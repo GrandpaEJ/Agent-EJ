@@ -115,16 +115,19 @@ fun DrawerContent(current: String, prefs: Prefs, onOpen: (String) -> Unit, onRou
                 onRoute(Route.FileTools)
             }
             DrawerRow(EjIcons.Zip, "Archive", null, false, sub = "TAR, GZIP, ZIP") {
-                onRoute(Route.Archive)
+                onRoute(Route.Archive())
             }
             DrawerRow(EjIcons.Share, "FTP server", null, false, sub = "Share over LAN") {
                 onRoute(Route.Ftp)
             }
+            DrawerRow(EjIcons.Share, "FTP client", null, false, sub = "Connect to a server") {
+                onRoute(Route.FtpClient)
+            }
             DrawerRow(Icons.Default.Edit, "APK icon", null, false, sub = "Replace launcher icons") {
-                onRoute(Route.ApkIcon)
+                onRoute(Route.ApkIcon())
             }
             DrawerRow(Icons.Default.Add, "Split install", null, false, sub = "Install .apks / .xapk") {
-                onRoute(Route.SplitInstall)
+                onRoute(Route.SplitInstall())
             }
 
             HorizontalDivider(Modifier.padding(top = 6.dp), color = MaterialTheme.colorScheme.outlineVariant)

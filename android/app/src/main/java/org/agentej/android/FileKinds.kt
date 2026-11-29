@@ -9,8 +9,13 @@ enum class Act(val label: String) {
     TEXT("Text editor"),
     HEX("Hex viewer"),
     IMAGE("Image viewer"),
+    MEDIA("Audio/video player"),
+    PDF("PDF viewer"),
     ARCHIVE("Archive viewer"),
+    ARCHIVE_TOOLS("Archive tools"),
     APK_TOOLS("APK tools"),
+    APK_ICON("Replace icon"),
+    SPLIT_INSTALL("Install splits"),
     INSTALL("Install"),
     DECODE("Decode to project"),
     SIGN("Sign"),
@@ -46,6 +51,7 @@ object FileKinds {
     private val images = setOf("png", "jpg", "jpeg", "webp", "gif", "bmp", "heic", "heif")
     private val audio = setOf("mp3", "m4a", "flac", "ogg", "opus", "aac", "wav", "amr")
     private val video = setOf("mp4", "mkv", "webm", "3gp", "mov", "avi", "m4v")
+    private val otherArchives = setOf("tar", "gz", "tgz", "xz", "bz2", "7z", "rar")
 
     fun of(name: String, isDir: Boolean): FileKind {
         if (isDir) return FileKind.DIR
@@ -57,6 +63,7 @@ object FileKinds {
             ext == "apk" -> FileKind.APK
             ext in setOf("apks", "xapk", "apkm") -> FileKind.SPLITS
             ext in setOf("zip", "jar", "aar") -> FileKind.ARCHIVE
+            ext in otherArchives -> FileKind.ARCHIVE
             ext == "dex" -> FileKind.DEX
             ext == "arsc" -> FileKind.ARSC
             ext in setOf("so", "elf", "o") -> FileKind.ELF
@@ -74,8 +81,8 @@ object FileKinds {
      */
     fun actions(kind: FileKind, inArchive: Boolean, dirHint: DirHint = DirHint.PLAIN): List<Act> = when (kind) {
         FileKind.APK -> if (inArchive) listOf(Act.ARCHIVE, Act.HEX)
-            else listOf(Act.ARCHIVE, Act.DEX_BROWSE, Act.INSTALL, Act.APK_TOOLS, Act.DECODE, Act.SIGN, Act.VERIFY_APK, Act.REPAIR_APK, Act.SIGKILL)
-        FileKind.SPLITS -> if (inArchive) listOf(Act.ARCHIVE) else listOf(Act.MERGE, Act.ARCHIVE)
+            else listOf(Act.ARCHIVE, Act.APK_TOOLS, Act.APK_ICON, Act.DEX_BROWSE, Act.INSTALL, Act.DECODE, Act.SIGN, Act.VERIFY_APK, Act.REPAIR_APK, Act.SIGKILL)
+        FileKind.SPLITS -> if (inArchive) listOf(Act.ARCHIVE) else listOf(Act.SPLIT_INSTALL, Act.MERGE, Act.ARCHIVE)
         FileKind.DEX -> if (inArchive) listOf(Act.DEX_BROWSE, Act.DEX2SMALI, Act.DEX_INFO, Act.HEX)
             else listOf(Act.DEX_BROWSE, Act.DEX2SMALI, Act.DEX_REPAIR, Act.DEX_INFO, Act.HEX)
         FileKind.ARSC -> if (inArchive) listOf(Act.ARSC_TRANSLATE, Act.ARSC_STRINGS, Act.HEX)
@@ -88,16 +95,20 @@ object FileKinds {
             DirHint.SMALI -> listOf(Act.ASSEMBLE, Act.DEOBF, Act.COMPRESS)
             DirHint.PLAIN -> if (inArchive) emptyList() else listOf(Act.COMPRESS)
         }
-        FileKind.ARCHIVE -> listOf(Act.ARCHIVE, Act.HEX)
+        FileKind.ARCHIVE -> listOf(Act.ARCHIVE, Act.ARCHIVE_TOOLS, Act.HEX)
         FileKind.IMAGE -> listOf(Act.IMAGE, Act.EXTERNAL, Act.HEX)
-        FileKind.AUDIO, FileKind.VIDEO, FileKind.PDF -> listOf(Act.EXTERNAL, Act.HEX)
+        FileKind.AUDIO, FileKind.VIDEO -> if (inArchive) listOf(Act.MEDIA, Act.HEX)
+            else listOf(Act.MEDIA, Act.EXTERNAL, Act.HEX)
+        FileKind.PDF -> if (inArchive) listOf(Act.PDF, Act.HEX)
+            else listOf(Act.PDF, Act.EXTERNAL, Act.HEX)
         FileKind.TEXT -> listOf(Act.TEXT, Act.HEX, Act.EXTERNAL)
         FileKind.UNKNOWN -> listOf(Act.TEXT, Act.HEX)
     }
 
     /** Built-in viewers offered by "Open with…" regardless of the extension. */
     fun builtIns(inArchive: Boolean): List<Act> = listOf(
-        Act.TEXT, Act.HEX, Act.IMAGE, Act.ARCHIVE, Act.DEX_BROWSE, Act.ELF, Act.AXML_VIEW, Act.ARSC_STRINGS
+        Act.TEXT, Act.HEX, Act.IMAGE, Act.MEDIA, Act.PDF, Act.ARCHIVE, Act.ARCHIVE_TOOLS,
+        Act.DEX_BROWSE, Act.ELF, Act.AXML_VIEW, Act.ARSC_STRINGS
     ) + if (inArchive) emptyList() else listOf(Act.APK_TOOLS, Act.MERGE)
 }
 

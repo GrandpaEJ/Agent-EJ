@@ -63,9 +63,12 @@ import org.agentej.android.ui.DiagnosticsScreen
 import org.agentej.android.ui.DrawerContent
 import org.agentej.android.ui.ElfScreen
 import org.agentej.android.ui.FileToolsScreen
+import org.agentej.android.ui.FtpClientScreen
 import org.agentej.android.ui.FtpScreen
 import org.agentej.android.ui.HexScreen
 import org.agentej.android.ui.LogcatScreen
+import org.agentej.android.ui.MediaScreen
+import org.agentej.android.ui.PdfScreen
 import org.agentej.android.ui.ProcessScreen
 import org.agentej.android.ui.SplitInstallScreen
 import org.agentej.android.ui.TerminalScreen
@@ -95,10 +98,13 @@ sealed class Route {
     data object Terminal : Route()
     data object Logcat : Route()
     data object FileTools : Route()
-    data object Archive : Route()
+    data class Archive(val path: String = "") : Route()
     data object Ftp : Route()
-    data object ApkIcon : Route()
-    data object SplitInstall : Route()
+    data object FtpClient : Route()
+    data class Media(val target: Target) : Route()
+    data class Pdf(val target: Target) : Route()
+    data class ApkIcon(val apk: String = "") : Route()
+    data class SplitInstall(val path: String = "") : Route()
 }
 
 /** A back-stack slot; [id] keys its saved UI state (scroll position, tabs). */
@@ -245,10 +251,13 @@ private fun Shell() {
                 is Route.Terminal -> TerminalScreen(onBack = pop)
                 is Route.Logcat -> LogcatScreen(onBack = pop)
                 is Route.FileTools -> FileToolsScreen(onBack = pop)
-                is Route.Archive -> ArchiveScreen(onBack = pop)
+                is Route.Archive -> ArchiveScreen(route.path, onBack = pop)
                 is Route.Ftp -> FtpScreen(onBack = pop)
-                is Route.ApkIcon -> ApkIconScreen(onBack = pop)
-                is Route.SplitInstall -> SplitInstallScreen(onBack = pop)
+                is Route.FtpClient -> FtpClientScreen(onBack = pop)
+                is Route.Media -> MediaScreen(route.target, onBack = pop)
+                is Route.Pdf -> PdfScreen(route.target, onBack = pop)
+                is Route.ApkIcon -> ApkIconScreen(route.apk, onBack = pop)
+                is Route.SplitInstall -> SplitInstallScreen(route.path, onBack = pop)
             }
         }
     }

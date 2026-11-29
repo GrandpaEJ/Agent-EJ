@@ -12,6 +12,9 @@
 
 #define TERM_READ_BUF 4096
 #define TERM_JSON_MAX (4u * 1024u * 1024u)
+/* Longer shell paths are truncated; a bad path then fails in the child and the
+ * UI sees EOF, which is the same honest failure as a missing binary. */
+#define TERM_SHELL_MAX 256
 
 static int clamp_int(int v, int lo, int hi) {
     return v < lo ? lo : v > hi ? hi : v;
@@ -35,21 +38,56 @@ static jbyteArray new_bytes(JNIEnv *env, const void *data, size_t len) {
     return arr;
 }
 
-JNIEXPORT jlong JNICALL
-Java_org_agentej_android_Native_termOpen(JNIEnv *env, jobject thiz, jstring jcmd,
-                                         jint jcols, jint jrows) {
-    (void)thiz;
+/* Shared by termOpen (default shell) and termOpenShell (explicit shell).
+ * jshell NULL selects /system/bin/sh (or /bin/sh); an empty string is rejected
+ * so callers cannot silently fall back to $SHELL. */
+static jlong term_open_common(JNIEnv *env, jstring jshell, jstring jcmd,
+                              jint jcols, jint jrows) {
+    char shellbuf[TERM_SHELL_MAX];
+    const char *shell = shell_path();
     const char *cmd = NULL;
+
+    if (jshell) {
+        const char *s = (*env)->GetStringUTFChars(env, jshell, NULL);
+        if (!s) return 0;
+        jsize len = (*env)->GetStringUTFLength(env, jshell);
+        if (len <= 0) {
+            (*env)->ReleaseStringUTFChars(env, jshell, s);
+            return 0;
+        }
+        size_t n = (size_t)len;
+        if (n >= sizeof(shellbuf)) n = sizeof(shellbuf) - 1;
+        memcpy(shellbuf, s, n);
+        shellbuf[n] = '\0';
+        (*env)->ReleaseStringUTFChars(env, jshell, s);
+        if (shellbuf[0] == '\0') return 0;
+        shell = shellbuf;
+    }
     if (jcmd) {
         cmd = (*env)->GetStringUTFChars(env, jcmd, NULL);
         if (!cmd) return 0;
     }
     int cols = clamp_int((int)jcols, 20, 300);
     int rows = clamp_int((int)jrows, 5, 200);
-    term_session *t = term_open(shell_path(), cmd, cols, rows);
+    term_session *t = term_open(shell, cmd, cols, rows);
     /* The child owns a COW copy after fork, so the parent can release now. */
     if (cmd) (*env)->ReleaseStringUTFChars(env, jcmd, cmd);
     return (jlong)(intptr_t)t;
+}
+
+JNIEXPORT jlong JNICALL
+Java_org_agentej_android_Native_termOpen(JNIEnv *env, jobject thiz, jstring jcmd,
+                                         jint jcols, jint jrows) {
+    (void)thiz;
+    return term_open_common(env, NULL, jcmd, jcols, jrows);
+}
+
+JNIEXPORT jlong JNICALL
+Java_org_agentej_android_Native_termOpenShell(JNIEnv *env, jobject thiz,
+                                              jstring jshell, jstring jcmd,
+                                              jint jcols, jint jrows) {
+    (void)thiz;
+    return term_open_common(env, jshell, jcmd, jcols, jrows);
 }
 
 JNIEXPORT jint JNICALL

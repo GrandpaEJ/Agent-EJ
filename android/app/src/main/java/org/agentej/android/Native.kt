@@ -139,6 +139,10 @@ object Native {
     // terminal
     /** PTY running [command], or an interactive shell when null; cols 20..300, rows 5..200; 0 on failure. */
     external fun termOpen(command: String?, cols: Int, rows: Int): Long
+    /** Same as [termOpen] but runs [shell] instead of /system/bin/sh. A null [shell] keeps the
+     *  default; an empty shell is rejected (0). There is no bundled root logic: `/system/bin/su`
+     *  may prompt on-device, and a missing/denied su ends in EOF right after open. */
+    external fun termOpenShell(shell: String?, command: String?, cols: Int, rows: Int): Long
     /** Writes [data] as UTF-8; returns bytes accepted (may be partial) or -1. */
     external fun termWrite(handle: Long, data: String): Int
     /** Raw pending bytes (up to 4096); empty array = timeout, null = EOF/error. [timeoutMs] clamped 0..5000. */
@@ -205,6 +209,33 @@ object Native {
     external fun ftpStop(): String
     /** JSON {status,running[,port,root,read_only,requests]}; running false when idle. */
     external fun ftpStatus(): String
+
+    // FTP client
+    /** Plaintext FTP only (no TLS/FTPS, no SFTP) and passive mode only; blocking, call on
+     *  Dispatchers.IO. [port] outside 1..65535 falls back to 21; [user]/[pass] null mean
+     *  anonymous. Returns a handle, or 0 when the host is unreachable, the port is closed or
+     *  the login is rejected — this call carries no error detail. */
+    external fun ftpConnect(host: String, port: Int, user: String?, pass: String?): Long
+    /** Sends QUIT best-effort and frees the client; safe on 0. The handle is invalid afterwards. */
+    external fun ftpClose(handle: Long)
+    /** Current working directory, or "-1\tdetail". */
+    external fun ftpPwd(handle: Long): String
+    /** Changes directory; "0\tdetail" or "-1\tdetail". */
+    external fun ftpCwd(handle: Long, dir: String): String
+    /** Rows "type\tsize\tname" (type d/l/f, size -1 when unknown); [dir] null/empty lists the
+     *  current directory. Throws IllegalStateException with the native detail when the server
+     *  refuses; a 0 handle is rejected the same way. */
+    external fun ftpList(handle: Long, dir: String?): Array<String>?
+    /** Streams [remote] to [local] (temp file + rename); "0\tdetail" or "-1\tdetail". */
+    external fun ftpDownload(handle: Long, remote: String, local: String): String
+    /** Stores [local] at [remote] on the server; "0\tdetail" or "-1\tdetail". */
+    external fun ftpUpload(handle: Long, local: String, remote: String): String
+    /** DELE [remote]; "0\tdetail" or "-1\tdetail". */
+    external fun ftpDelete(handle: Long, remote: String): String
+    /** RNFR/RNTO; "0\tdetail" or "-1\tdetail". */
+    external fun ftpRename(handle: Long, from: String, to: String): String
+    /** MKD [dir]; "0\tdetail" or "-1\tdetail". */
+    external fun ftpMkdir(handle: Long, dir: String): String
 
     // APK launcher icon
     /** Rows "entry\tconfig\tis_icon" (is_icon 0 = adaptive-icon XML, not replaceable);

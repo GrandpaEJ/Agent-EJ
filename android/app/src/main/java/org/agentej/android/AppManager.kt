@@ -205,6 +205,18 @@ fun sdkLabel(api: Int): String = SDK_NAMES[api]?.let { "Android $it (API $api)" 
 /** Where the APK backup goes by default; the backup dialog lets the user edit it. */
 fun defaultBackupDir(packageName: String): String = Util.join(Workspace.output, "apps/$packageName")
 
+/** Safe `<label>_<version>.apks` file name, with no path separators. */
+fun apksBundleName(label: String, versionName: String?): String {
+    fun part(raw: String): String = raw.map { ch ->
+        if (ch.isLetterOrDigit() || ch == '.' || ch == '_' || ch == '-') ch else '_'
+    }.joinToString("").take(40).trim('.', '_', ' ').ifBlank { "app" }
+    return "${part(label)}_${part(versionName ?: "unknown")}.apks"
+}
+
+/** First free bundle path under [dir]. Stats the folder, so call on Dispatchers.IO. */
+fun apksBackupPath(dir: String, label: String, versionName: String?): String =
+    if (dir.isBlank()) "" else Outputs.free(Util.join(dir, apksBundleName(label, versionName)))
+
 /** "su -c id" on a worker thread, with a short timeout so a pending prompt cannot hang the UI. */
 fun detectRoot(): RootStatus = try {
     val p = ProcessBuilder("su", "-c", "id").redirectErrorStream(true).start()
@@ -354,5 +366,85 @@ fun backupApks(context: Context, packageName: String, destination: String, rootA
         }
     } catch (e: Exception) {
         CommandResult(false, e.message ?: "Backup failed")
+    }
+}
+
+/**
+ * Builds an EJ-compatible `.apks` ZIP with `splits/base.apk` and
+ * `splits/<split>.apk` entries, then removes the temp tree.
+ *
+ * `Native.kt` in this revision exposes `packDir(dir, out, sign)` but not
+ * `zipCreate(dir, out, compress, align)`. With `sign = false`, `packDir` is the
+ * native ZIP-from-directory writer and produces the same bundle. If `zipCreate`
+ * is added to Native.kt, it can replace the single `packDir` call with
+ * `Native.zipCreate(temp.absolutePath, output, compress = true, align = 0)`.
+ */
+@Suppress("DEPRECATION")
+fun backupAsApks(context: Context, packageName: String, output: String, rootAvailable: Boolean): CommandResult {
+    if (output.isBlank()) return CommandResult(false, "No output file")
+    if (!output.startsWith("/")) return CommandResult(false, "Use an absolute output path")
+    if (!output.endsWith(".apks", true)) return CommandResult(false, "Output must end with .apks")
+    val outFile = File(output)
+    if (outFile.exists()) return CommandResult(false, "Output already exists: $output")
+    return try {
+        val ai = context.packageManager.getPackageInfo(packageName, 0).applicationInfo
+            ?: return CommandResult(false, "No application info")
+        val base = ai.sourceDir ?: return CommandResult(false, "No base APK path")
+        val sources = (listOf(base) + ai.splitSourceDirs.orEmpty()).distinct()
+        val missing = sources.filter { !File(it).isFile }
+        if (missing.isNotEmpty()) {
+            return CommandResult(false, "Missing APK(s): ${missing.joinToString { File(it).name }}")
+        }
+        val denied = sources.filter { !File(it).canRead() }
+        if (denied.isNotEmpty() && !rootAvailable) {
+            return CommandResult(false, "Unreadable APK(s), root needed: ${denied.joinToString { File(it).name }}")
+        }
+        val empty = sources.filter { File(it).canRead() && File(it).length() == 0L }
+        if (empty.isNotEmpty()) {
+            return CommandResult(false, "Empty APK file(s): ${empty.joinToString { File(it).name }}")
+        }
+        val temp = File(context.cacheDir, "apks-${packageName.take(80)}-${System.currentTimeMillis()}")
+        val splitsDir = File(temp, "splits")
+        try {
+            Native.mkdirs(splitsDir.absolutePath)
+            if (!splitsDir.isDirectory) return CommandResult(false, "Can't create the temp folder")
+            for ((index, source) in sources.withIndex()) {
+                val src = File(source)
+                val name = if (index == 0) "base.apk" else src.name
+                val dst = File(splitsDir, name)
+                if (dst.exists()) return CommandResult(false, "Duplicate APK name: $name")
+                val deniedSource = !src.canRead()
+                var copied = false
+                if (!deniedSource) {
+                    copied = Native.copyPath(source, dst.absolutePath) == 0
+                } else if (rootAvailable) {
+                    /* Only a denied source uses su; the temp folder is app-writable. */
+                    val cp = shell("cp -f ${quote(source)} ${quote(dst.absolutePath)}")
+                    copied = cp.ok && dst.isFile
+                }
+                if (!copied) {
+                    return CommandResult(false, "Copy failed: ${src.name}" + if (deniedSource) " (root copy)" else "")
+                }
+                val expected = src.length()
+                if (!dst.isFile || dst.length() == 0L || (expected > 0 && dst.length() != expected)) {
+                    return CommandResult(false, "Incomplete copy: ${src.name} (${dst.length()}/$expected bytes)")
+                }
+            }
+            val parent = outFile.parentFile
+            if (parent != null) {
+                Native.mkdirs(parent.absolutePath)
+                if (!parent.isDirectory) return CommandResult(false, "Can't create ${parent.absolutePath}")
+            }
+            val rc = Native.packDir(temp.absolutePath, output, false)
+            if (rc != 0 || !outFile.isFile || outFile.length() == 0L) {
+                if (outFile.isFile) Native.deletePath(output)
+                return CommandResult(false, "Bundle creation failed (rc=$rc)")
+            }
+            CommandResult(true, "${sources.size} APKs, bundle → $output")
+        } finally {
+            Native.deletePath(temp.absolutePath)
+        }
+    } catch (e: Exception) {
+        CommandResult(false, e.message ?: "Bundle failed")
     }
 }

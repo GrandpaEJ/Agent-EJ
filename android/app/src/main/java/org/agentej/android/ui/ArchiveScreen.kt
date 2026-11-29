@@ -116,10 +116,10 @@ private fun defaultGzipTarget(input: String, compress: Boolean): String {
 }
 
 @Composable
-fun ArchiveScreen(onBack: () -> Unit) {
+fun ArchiveScreen(initialPath: String = "", onBack: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     val scope = rememberCoroutineScope()
-    val a = remember { ArchiveForm() }
+    val a = remember { ArchiveForm().apply { path = initialPath } }
     val t = remember { ToolsForm() }
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var busy by remember { mutableStateOf(false) }

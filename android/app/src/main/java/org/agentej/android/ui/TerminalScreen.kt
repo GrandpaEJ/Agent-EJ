@@ -38,6 +38,11 @@ private const val MAX_LINE = 8 * 1024
 private const val MAX_INPUT = 8 * 1024
 private const val EXEC_TIMEOUT_MS = 15_000
 private const val EXEC_ECHO_MAX = 192 * 1024
+/* Root is attempted through the device's su only; the app bundles no root logic.
+ * su may show an on-device prompt and has to be granted there. */
+private const val ROOT_SHELL = "/system/bin/su"
+private const val ROOT_PROBE_MS = 1_500L
+private const val ROOT_UNAVAILABLE = "root shell unavailable (no su / denied)"
 private val TERM_FG = Color(0xFFD7DAE0)
 private val TERM_DIM = Color(0xFF8E949D)
 private val TERM_ERROR = Color(0xFFFF7A7A)
@@ -59,8 +64,18 @@ private class TermEngine {
 
     fun open(command: String?, cols: Int, rows: Int): Long = synchronized(lock) {
         closeLocked()
-        val h = runCatching { Native.termOpen(command, cols, rows) }.getOrDefault(0L)
-        if (h <= 0L) 0L else { fd = h; active = next++; active }
+        track(runCatching { Native.termOpen(command, cols, rows) }.getOrDefault(0L))
+    }
+    /** Explicit shell ([shell] = /system/bin/su for root); same close-before-open rules. */
+    fun openShell(shell: String?, command: String?, cols: Int, rows: Int): Long = synchronized(lock) {
+        closeLocked()
+        track(runCatching { Native.termOpenShell(shell, command, cols, rows) }.getOrDefault(0L))
+    }
+    private fun track(h: Long): Long {
+        if (h <= 0L) return 0L
+        fd = h
+        active = next++
+        return active
     }
     fun read(token: Long, timeoutMs: Int): ByteArray? = synchronized(lock) {
         if (fd == 0L || token != active) null
@@ -172,12 +187,46 @@ fun TerminalScreen(onBack: () -> Unit) {
     var epoch by remember { mutableIntStateOf(0) }
     var busy by remember { mutableStateOf(false) }
     var note by remember { mutableStateOf<String?>(null) }
+    /* rootWanted = user asked for su; rootActive = probe proved this PTY is root. */
+    var rootWanted by rememberSaveable { mutableStateOf(false) }
+    var rootActive by remember { mutableStateOf(false) }
+    var rootNotice by remember { mutableStateOf<String?>(null) }
     val history = remember { mutableStateListOf<String>() }
     var histPos by remember { mutableIntStateOf(0) }
     var draft by remember { mutableStateOf("") }
     val pausedNow by rememberUpdatedState(paused)
     val shellLive = !oneShot && status == SessionStatus.LIVE && token != 0L
     val finish: () -> Unit = { engine.closeAll(); onBack() }
+
+    fun failRoot() {
+        rootActive = false
+        rootWanted = false
+        rootNotice = ROOT_UNAVAILABLE
+        buffer.note("$ROOT_UNAVAILABLE — using the normal shell", true)
+    }
+
+    /**
+     * Give the su PTY up to ROOT_PROBE_MS to prove itself: output followed by a
+     * live pause, or simply no hang-up. termRead NULL is EOF, so a missing or
+     * denied su (message then exit) is caught before the badge claims "root".
+     */
+    suspend fun probeRoot(t: Long): Boolean {
+        val deadline = System.currentTimeMillis() + ROOT_PROBE_MS
+        var sawOutput = false
+        while (true) {
+            val left = deadline - System.currentTimeMillis()
+            if (left <= 0L) return true
+            val wait = minOf(left, if (sawOutput) 200L else 120L).toInt()
+            val bytes = withContext(Dispatchers.IO) { engine.read(t, wait) }
+            if (bytes == null) return false
+            if (bytes.isNotEmpty()) {
+                buffer.append(bytes.toString(Charsets.UTF_8))
+                sawOutput = true
+            } else if (sawOutput) {
+                return true
+            }
+        }
+    }
 
     fun pushHistory(cmd: String) {
         if (cmd.isNotBlank() && history.lastOrNull() != cmd) history.add(cmd)
@@ -239,21 +288,40 @@ fun TerminalScreen(onBack: () -> Unit) {
         }
     }
 
-    /* This effect owns the session; cancellation (STOP, mode flip, dispose) closes it. */
-    LaunchedEffect(oneShot, epoch) {
-        token = 0L; note = null; paused = false
+    /* This effect owns the session; cancellation (STOP, mode flip, ROOT toggle,
+     * dispose) closes it. rootWanted is a key so a failed su can fall back by
+     * clearing it and letting this effect rerun with the normal shell. */
+    LaunchedEffect(oneShot, epoch, rootWanted) {
+        token = 0L; note = null; paused = false; rootActive = false
         if (oneShot) {
             withContext(Dispatchers.IO) { engine.closeAll() }
             status = SessionStatus.ONE_SHOT
             return@LaunchedEffect
         }
+        val wantRoot = rootWanted
         status = SessionStatus.OPENING
         /* NonCancellable: if dispose lands mid-open, we still get the handle and close it below. */
-        val t = withContext(NonCancellable + Dispatchers.IO) { engine.open(null, 80, 24) }
+        val t = withContext(NonCancellable + Dispatchers.IO) {
+            if (wantRoot) engine.openShell(ROOT_SHELL, null, 80, 24)
+            else engine.open(null, 80, 24)
+        }
         if (!isActive) { withContext(NonCancellable + Dispatchers.IO) { engine.close(t) }; return@LaunchedEffect }
-        if (t == 0L) { status = SessionStatus.ERROR; note = "Could not open a PTY shell"; return@LaunchedEffect }
-        token = t; status = SessionStatus.LIVE
+        if (t == 0L) {
+            if (wantRoot) failRoot()
+            else { status = SessionStatus.ERROR; note = "Could not open a PTY shell" }
+            return@LaunchedEffect
+        }
+        token = t
         try {
+            if (wantRoot) {
+                if (!probeRoot(t)) {
+                    token = 0L
+                    failRoot() // clears rootWanted: normal shell is opened by the rerun
+                    return@LaunchedEffect
+                }
+                rootActive = true; rootNotice = null
+            }
+            status = SessionStatus.LIVE
             while (isActive) {
                 if (pausedNow) { delay(80); continue }
                 val bytes = withContext(Dispatchers.IO) { engine.read(t, 120) }
@@ -293,13 +361,14 @@ fun TerminalScreen(onBack: () -> Unit) {
     Column(Modifier.fillMaxSize().background(cs.background).safeDrawingPadding()) {
         EjTopBar(
             title = "Terminal",
-            subtitle = if (oneShot) "exec · one-shot commands" else "shell · " + when (status) {
-                SessionStatus.OPENING -> "starting"
-                SessionStatus.LIVE -> if (paused) "paused · 80×24" else "live · 80×24"
-                SessionStatus.EOF -> "ended"
-                SessionStatus.ERROR -> "failed"
-                else -> "80×24"
-            },
+            subtitle = if (oneShot) "exec · one-shot commands" else
+                (if (rootActive) "root · " else "shell · ") + when (status) {
+                    SessionStatus.OPENING -> "starting"
+                    SessionStatus.LIVE -> if (paused) "paused · 80×24" else "live · 80×24"
+                    SessionStatus.EOF -> "ended"
+                    SessionStatus.ERROR -> "failed"
+                    else -> "80×24"
+                },
             leading = { IconBtn(Icons.AutoMirrored.Filled.ArrowBack, "Back") { finish() } }
         )
         HorizontalDivider(color = cs.outlineVariant)
@@ -310,12 +379,17 @@ fun TerminalScreen(onBack: () -> Unit) {
         ) {
             val badge = if (oneShot) Ej.colors.warning else Ej.colors.success
             Text(
-                if (oneShot) "exec" else "shell", fontSize = 10.sp, fontFamily = FontFamily.Monospace, color = badge,
+                if (oneShot) "exec" else if (rootActive) "root" else "shell",
+                fontSize = 10.sp, fontFamily = FontFamily.Monospace, color = badge,
                 modifier = Modifier.background(badge.copy(alpha = 0.14f), RoundedCornerShape(4.dp)).padding(horizontal = 6.dp, vertical = 3.dp)
             )
             Spacer(Modifier.width(4.dp))
-            ToolLabel("CLEAR") { buffer.clear(); note = null }
+            ToolLabel("CLEAR") { buffer.clear(); note = null; rootNotice = null }
             ToolLabel("STOP", enabled = !oneShot) { epoch++ }
+            ToolLabel(if (rootWanted) "✓ ROOT" else "○ ROOT", enabled = !oneShot,
+                tint = if (rootWanted) Ej.colors.warning else cs.onSurfaceVariant) {
+                rootWanted = !rootWanted; rootActive = false; rootNotice = null; note = null
+            }
             ToolLabel("A−", enabled = font > 12) { font-- }
             Text("${font}sp", fontSize = 10.sp, color = cs.onSurfaceVariant, modifier = Modifier.padding(horizontal = 3.dp))
             ToolLabel("A+", enabled = font < 20) { font++ }
@@ -327,7 +401,7 @@ fun TerminalScreen(onBack: () -> Unit) {
         val banner = when {
             status == SessionStatus.ERROR -> (note ?: "Terminal unavailable") to cs.error
             status == SessionStatus.EOF -> "Shell exited — STOP opens a new session." to cs.onSurfaceVariant
-            else -> note?.let { it to Ej.colors.warning }
+            else -> (note ?: rootNotice)?.let { it to Ej.colors.warning }
         }
         banner?.let { (text, color) ->
             Text(text, fontSize = 10.sp, lineHeight = 14.sp, color = color,
@@ -340,7 +414,8 @@ fun TerminalScreen(onBack: () -> Unit) {
             if (lines.isEmpty()) Text(
                 when {
                     oneShot -> "One-shot mode.\nEach command runs with termExec on a fresh PTY.\nFull-screen interactive apps are not supported."
-                    status == SessionStatus.OPENING -> "Opening /system/bin/sh on a PTY…"
+                    status == SessionStatus.OPENING ->
+                        if (rootWanted) "Opening root shell (/system/bin/su)…" else "Opening /system/bin/sh on a PTY…"
                     status == SessionStatus.ERROR -> note ?: "The PTY could not be opened."
                     status == SessionStatus.EOF -> "The shell exited.\nTap STOP for a new session."
                     else -> "Waiting for output…"
@@ -361,9 +436,12 @@ fun TerminalScreen(onBack: () -> Unit) {
             }
         }
 
-        Text("Line console · full-screen apps (vi, htop) are not supported",
+        Text(
+            "Line console · full-screen apps (vi, htop) are not supported" +
+                if (!oneShot && rootWanted) " · root uses su (it may prompt on-device)" else "",
             fontSize = 9.5.sp, color = cs.onSurfaceVariant,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 3.dp))
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 3.dp)
+        )
         Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             ToolLabel("TAB", enabled = shellLive) { sendRaw("\t") }
             ToolLabel("CTRL-C", enabled = shellLive) { input = ""; sendRaw("\u0003") }

@@ -94,10 +94,10 @@ private fun parseIconResult(
 
 /** MT-style manifest icon replacement: raster entries only, ZIP rebuilt, old signatures gone. */
 @Composable
-fun ApkIconScreen(onBack: () -> Unit) {
+fun ApkIconScreen(initialApk: String = "", onBack: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var apk by remember { mutableStateOf("") }
+    var apk by remember { mutableStateOf(initialApk) }
     var png by remember { mutableStateOf("") }
     var entry by remember { mutableStateOf("") }
     var out by remember { mutableStateOf("") }

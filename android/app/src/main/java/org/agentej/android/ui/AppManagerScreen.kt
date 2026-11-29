@@ -86,7 +86,10 @@ import org.agentej.android.PermissionRow
 import org.agentej.android.RootAction
 import org.agentej.android.RootStatus
 import org.agentej.android.Util
+import org.agentej.android.apksBackupPath
+import org.agentej.android.apksBundleName
 import org.agentej.android.backupApks
+import org.agentej.android.backupAsApks
 import org.agentej.android.defaultBackupDir
 import org.agentej.android.detectRoot
 import org.agentej.android.launchActivity
@@ -373,6 +376,8 @@ private fun AppDetailScreen(
     var busy by remember { mutableStateOf<String?>(null) }
     var backupOpen by remember { mutableStateOf(false) }
     var backupPath by rememberSaveable(packageName) { mutableStateOf(defaultBackupDir(packageName)) }
+    var backupDraft by remember { mutableStateOf("") }
+    var lastBackup by rememberSaveable(packageName) { mutableStateOf<String?>(null) }
     var clearOpen by remember { mutableStateOf(false) }
     var picked by remember { mutableStateOf<ComponentRef?>(null) }
 
@@ -384,14 +389,18 @@ private fun AppDetailScreen(
         result.onSuccess { detail = it }.onFailure { error = it.message ?: it.javaClass.simpleName }
     }
 
-    fun run(label: String, block: () -> CommandResult) {
+    fun run(label: String, onOk: (CommandResult) -> Unit = {}, block: () -> CommandResult) {
         if (busy != null) return
         busy = label
         scope.launch {
             val result = withContext(Dispatchers.IO) { block() }
             busy = null
             notify(if (result.ok) "$label: ${result.message}" else "$label failed — ${result.message}")
-            if (result.ok) { reload++; onChanged() }
+            if (result.ok) {
+                onOk(result)
+                reload++
+                onChanged()
+            }
         }
     }
 
@@ -432,13 +441,30 @@ private fun AppDetailScreen(
                     TAB_PERMISSIONS -> PermissionsTab(d, busy != null) { openAppInfo(context, d.packageName)?.let(notify) }
                     TAB_COMPONENTS -> ComponentsTab(d) { kind, row -> picked = ComponentRef(kind, row) }
                     else -> InfoTab(
-                        d = d, root = root, busy = busy != null, backupPath = backupPath,
+                        d = d, root = root, busy = busy != null,
+                        backupPath = backupPath, lastBackup = lastBackup,
                         onLaunch = {
                             if (!d.enabled) notify("${d.label} is disabled — unfreeze it first")
                             else launchPackage(context, d.packageName)?.let(notify)
                         },
                         onInfo = { openAppInfo(context, d.packageName)?.let(notify) },
-                        onBackup = { backupOpen = true },
+                        onBackupDir = {
+                            val dir = backupPath.trim()
+                            run("Backup APKs", block = {
+                                backupApks(context, d.packageName, dir, root?.available == true)
+                            }, onOk = { lastBackup = it.message.substringAfter("→ ", it.message) })
+                        },
+                        onBackupApks = {
+                            val dir = backupPath.trim()
+                            run("Backup .apks", block = {
+                                backupAsApks(context, d.packageName,
+                                    apksBackupPath(dir, d.label, d.versionName), root?.available == true)
+                            }, onOk = { lastBackup = it.message.substringAfter("→ ", it.message) })
+                        },
+                        onEditBackupDir = {
+                            backupDraft = backupPath
+                            backupOpen = true
+                        },
                         onUninstall = { onUninstall(d.packageName) },
                         onShare = { shareApk(context, d.packageName)?.let(notify) },
                         onManage = { openAppInfo(context, d.packageName)?.let(notify) },
@@ -454,26 +480,31 @@ private fun AppDetailScreen(
 
             if (backupOpen) AlertDialog(
                 onDismissRequest = { backupOpen = false },
-                title = { Text("Backup APKs", fontSize = 17.sp) },
+                title = { Text("Backup folder", fontSize = 17.sp) },
                 text = {
                     Column {
-                        Text("Base APK and splits are copied to:", fontSize = 12.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        OutlinedTextField(value = backupPath, onValueChange = { backupPath = it },
-                            singleLine = true, label = { Text("Destination folder", fontSize = 12.sp) },
+                        Text("Absolute folder for directory backups and the .apks bundle:",
+                            fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        OutlinedTextField(value = backupDraft, onValueChange = { backupDraft = it },
+                            singleLine = true, label = { Text("Folder path", fontSize = 12.sp) },
                             modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
-                        if (root?.available != true) Text("Without root, only APKs readable by EJ can be copied.",
+                        Text("The bundle is named <label>_<version>.apks; an existing name gets a (n) suffix.",
+                            fontSize = 10.sp, lineHeight = 14.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 6.dp))
+                        if (root?.available != true) Text("Root is only needed when an installed APK can't be read.",
                             fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(top = 6.dp))
                     }
                 },
                 confirmButton = {
-                    TextButton(enabled = backupPath.isNotBlank() && busy == null, onClick = {
-                        backupOpen = false
-                        run("Backup APKs") {
-                            backupApks(context, d.packageName, backupPath.trim(), root?.available == true)
+                    TextButton(
+                        enabled = backupDraft.trim().startsWith("/") && busy == null,
+                        onClick = {
+                            backupPath = backupDraft.trim()
+                            backupOpen = false
                         }
-                    }) { Text("BACK UP") }
+                    ) { Text("USE FOLDER") }
                 },
                 dismissButton = { TextButton(onClick = { backupOpen = false }) { Text("CANCEL") } }
             )
@@ -515,9 +546,10 @@ private fun AppDetailScreen(
 
 @Composable
 private fun InfoTab(
-    d: AppDetail, root: RootStatus?, busy: Boolean, backupPath: String,
-    onLaunch: () -> Unit, onInfo: () -> Unit, onBackup: () -> Unit, onUninstall: () -> Unit,
-    onShare: () -> Unit, onManage: () -> Unit, onRoot: (RootAction) -> Unit, onClear: () -> Unit
+    d: AppDetail, root: RootStatus?, busy: Boolean, backupPath: String, lastBackup: String?,
+    onLaunch: () -> Unit, onInfo: () -> Unit, onBackupDir: () -> Unit, onBackupApks: () -> Unit,
+    onEditBackupDir: () -> Unit, onUninstall: () -> Unit, onShare: () -> Unit, onManage: () -> Unit,
+    onRoot: (RootAction) -> Unit, onClear: () -> Unit
 ) {
     Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
         AppIcon(d.packageName, d.label, 56.dp)
@@ -535,12 +567,35 @@ private fun InfoTab(
             }
         }
     }
-    SectionCard("Actions", note = "Backup writes outside the app sandbox; uninstall uses the system prompt.") {
+    SectionCard("Actions", note = "Uninstall opens the system prompt.") {
         ActionGrid(listOf(
             "Launch" to onLaunch, "App info" to onInfo,
-            "Back up APKs" to onBackup, "Uninstall" to onUninstall,
-            "Share APK" to onShare, "Permissions" to onManage
+            "Uninstall" to onUninstall, "Share APK" to onShare,
+            "Permissions" to onManage
         ), enabled = !busy)
+    }
+    SectionCard(
+        "Backup",
+        note = "Directory mode copies every base/split APK. .APKS mode writes splits/base.apk and " +
+            "splits/split_*.apk into one ZIP for EJ's built-in Split Install screen. It is not a bundletool-signed " +
+            ".apks (no toc.pb), so Play/bundletool may reject it."
+    ) {
+        FactRow("Folder", backupPath)
+        FactRow("Bundle", Util.join(backupPath, apksBundleName(d.label, d.versionName)))
+        ActionGrid(listOf(
+            "BACKUP APKs" to onBackupDir,
+            "BACKUP .APKS" to onBackupApks
+        ), enabled = !busy)
+        TextButton(enabled = !busy, onClick = onEditBackupDir,
+            modifier = Modifier.padding(start = 8.dp)) {
+            Text("CHANGE FOLDER", fontSize = 11.sp)
+        }
+        lastBackup?.let {
+            Text("Last backup: $it", fontSize = 10.sp, lineHeight = 14.sp, maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 4.dp))
+        }
     }
     SectionCard("App info") {
         FactRow("Package", d.packageName)
@@ -560,7 +615,6 @@ private fun InfoTab(
         FactRow("Base APK", d.sourceDir)
         if (d.splitDirs.isEmpty()) FactRow("Split APKs", "none")
         else d.splitDirs.forEachIndexed { i, path -> FactRow("Split ${i + 1}", path) }
-        FactRow("Backup path", backupPath)
         FactRow("SHA-256", d.signatureSha256 ?: "No signing certificate")
         d.signatureSubject?.let { FactRow("Subject", it) }
         FactRow("Signers", d.signerCount.toString())

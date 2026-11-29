@@ -148,10 +148,16 @@ fun Commander(
     fun act(a: Act, t: Target) {
         when (a) {
             Act.OPEN -> pane.open(if (t.path.endsWith("/")) t.path else "${t.path}/")
-            Act.ARCHIVE -> pane.open("${t.path.trimEnd('/')}/")
+            Act.ARCHIVE -> if (t.inArchive || Util.isArchive(t.name)) pane.open("${t.path.trimEnd('/')}/")
+                else push(Route.Archive(t.path))
+            Act.ARCHIVE_TOOLS -> push(Route.Archive(t.archive ?: t.path))
+            Act.APK_ICON -> push(Route.ApkIcon(t.archive ?: t.path))
+            Act.SPLIT_INSTALL -> push(Route.SplitInstall(t.archive ?: t.path))
             Act.TEXT, Act.AXML_VIEW, Act.DEX_INFO, Act.ARSC_STRINGS -> viewText(a, t)
             Act.HEX -> push(Route.Hex(t))
             Act.IMAGE -> push(Route.Image(t))
+            Act.MEDIA -> push(Route.Media(t))
+            Act.PDF -> push(Route.Pdf(t))
             Act.ELF -> push(Route.Elf(t))
             Act.DEX_BROWSE -> {
                 val arc = t.archive ?: t.path
@@ -181,7 +187,8 @@ fun Commander(
         val t = s.target(e)
         when (t.kind) {
             FileKind.DIR -> p.open("${t.path.trimEnd('/')}/")
-            FileKind.ARCHIVE -> p.open("${t.path}/")
+            FileKind.ARCHIVE -> if (Util.isArchive(t.name)) p.open("${t.path}/")
+                else push(Route.Archive(t.path))
             FileKind.TEXT -> act(Act.TEXT, t)
             FileKind.XML -> if (t.inArchive) act(Act.AXML_VIEW, t) else scope.launch {
                 val plain = withContext(Dispatchers.IO) { Tools.view(Act.TEXT, t) }
@@ -189,8 +196,8 @@ fun Commander(
             }
             FileKind.IMAGE -> act(Act.IMAGE, t)
             FileKind.ELF -> act(Act.ELF, t)
-            FileKind.AUDIO, FileKind.VIDEO, FileKind.PDF ->
-                if (t.inArchive) popup = Popup.OpenWith(t) else act(Act.EXTERNAL, t)
+            FileKind.AUDIO, FileKind.VIDEO -> act(Act.MEDIA, t)
+            FileKind.PDF -> act(Act.PDF, t)
             FileKind.APK -> if (t.inArchive) popup = Popup.Type(t, FileKinds.actions(t.kind, true)) else { s.apkSig = false; s.apkInfo = t.path }
             FileKind.SPLITS, FileKind.DEX, FileKind.ARSC ->
                 popup = Popup.Type(t, FileKinds.actions(t.kind, t.inArchive))
