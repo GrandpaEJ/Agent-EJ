@@ -26,17 +26,17 @@ set -u
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 AGENTX="${1:-$ROOT/agent-ej}"
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/agent-ej-v1test.XXXXXX")"
+# shellcheck source=tests/sdk.sh
+. "$ROOT/tests/sdk.sh"
+SDK_ROOT="$(ej_sdk_root "$ROOT" 2>/dev/null || true)"
 if [ -n "${APKSIGNER:-}" ]; then
     # Explicitly requested: honour it, otherwise there is no oracle available.
     [ -x "$APKSIGNER" ] || APKSIGNER=""
 else
-    for cand in \
-        "$ANDROID_HOME/build-tools/35.0.0/apksigner" \
-        "$ANDROID_SDK_ROOT/build-tools/35.0.0/apksigner" \
-        "$HOME/Android/Sdk/build-tools/35.0.0/apksigner"
-    do
-        [ -n "$cand" ] && [ -x "$cand" ] && { APKSIGNER="$cand"; break; }
-    done
+    APKSIGNER=""
+    if [ -n "$SDK_ROOT" ]; then
+        APKSIGNER="$(ej_sdk_tool apksigner "$SDK_ROOT" 2>/dev/null || true)"
+    fi
 fi
 if [ -n "${JARSIGNER:-}" ]; then
     [ -x "$JARSIGNER" ] || JARSIGNER=""

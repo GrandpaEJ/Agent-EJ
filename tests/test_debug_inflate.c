@@ -33,13 +33,18 @@ static void huff_build(huff_t *h, const int *lens, int count) {
     }
 }
 
-int main(void) {
-    FILE *fp = fopen("/tmp/compressed.bin", "rb");
-    fseek(fp, 0, SEEK_END);
+int main(int argc, char **argv) {
+    const char *comp_path = argc > 1 ? argv[1] : "/tmp/compressed.bin";
+    FILE *fp = fopen(comp_path, "rb");
+    if (!fp) { fprintf(stderr, "cannot open %s\n", comp_path); return 2; }
+    if (fseek(fp, 0, SEEK_END) != 0) { fclose(fp); return 2; }
     long sz = ftell(fp);
-    fseek(fp, 0, SEEK_SET);
-    uint8_t *data = malloc(sz);
-    fread(data, 1, sz, fp);
+    if (sz < 0 || fseek(fp, 0, SEEK_SET) != 0) { fclose(fp); return 2; }
+    uint8_t *data = malloc((size_t)sz);
+    if (!data || fread(data, 1, (size_t)sz, fp) != (size_t)sz) {
+        fprintf(stderr, "cannot read %s\n", comp_path);
+        free(data); fclose(fp); return 2;
+    }
     fclose(fp);
 
     const uint8_t *start = data, *in = data;

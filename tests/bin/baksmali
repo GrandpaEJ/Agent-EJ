@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+# baksmali shim for hosts that have the smali jars bundled with the Android
+# SDK command-line tools or Android Studio, but no `baksmali` launcher on PATH.
+# The real baksmali still does the work; this only assembles its classpath.
+set -u
+
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ROOT="$(cd "$HERE/../.." && pwd)"
+# shellcheck source=../sdk.sh
+. "$HERE/../sdk.sh" 2>/dev/null || {
+    echo "baksmali: cannot read $HERE/../sdk.sh" >&2
+    exit 2
+}
+
+CP=""
+SDK=""
+SDK=$(ej_sdk_root "$ROOT" 2>/dev/null || true)
+if [ -n "$SDK" ]; then
+    # The command-line-tools external directory contains baksmali, dexlib2,
+    # util, guava and jcommander under one tree.
+    for d in "$SDK"/cmdline-tools/latest/lib/external \
+             "$SDK"/cmdline-tools/*/lib/external; do
+        [ -d "$d" ] || continue
+        if find "$d" -type f -name 'smali-baksmali-*.jar' 2>/dev/null |
+                grep -q .; then
+            CP=$(find "$d" -type f -name '*.jar' 2>/dev/null |
+                tr '\n' ':')
+            break
+        fi
+    done
+fi
+
+# Android Studio ships the same smali classes as loose jars.
+if [ -z "$CP" ] && [ -d "${HOME:-}/.local/opt/android-studio" ]; then
+    for d in "$HOME"/.local/opt/android-studio/plugins/android/lib; do
+        [ -d "$d" ] || continue
+        if find "$d" -type f -name 'smali-baksmali-*.jar' 2>/dev/null |
+                grep -q .; then
+            CP=$(find "$d" -type f -name '*.jar' 2>/dev/null |
+                tr '\n' ':')
+            # guava lives outside plugins/android/lib
+            for g in "$HOME"/.local/opt/android-studio/lib/intellij.libraries.guava.jar \
+                     "$HOME"/.local/opt/android-studio/lib/*jcommander*.jar; do
+                [ -f "$g" ] && CP="$CP$g:"
+            done
+            break
+        fi
+    done
+fi
+
+if [ -z "$CP" ]; then
+    echo "baksmali: no smali-baksmali jar found (looked in Android SDK and Android Studio)" >&2
+    exit 2
+fi
+
+JAVA=${JAVA:-java}
+command -v "$JAVA" >/dev/null 2>&1 || {
+    echo "baksmali: java not found" >&2
+    exit 2
+}
+
+ej_timeout "${EJ_TOOL_TIMEOUT:-120}" \
+    "$JAVA" -cp "$CP" com.android.tools.smali.baksmali.Main "$@"

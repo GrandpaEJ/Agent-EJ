@@ -1,26 +1,36 @@
-// Quick smoke test for ZIP module
-// Compile: zig cc -target x86_64-linux-musl -Oz -std=c11 -Iinclude -Ivendor/cJSON -o test_zip test_zip.c src/formats/format_zip.c src/formats/format_zip_extract.c src/formats/format_zip_inflate.c src/formats/format_zip_write.c
+// Quick smoke test for ZIP module.  Built and run by tests/test_zip.sh, which
+// links src/formats/zip/*.c; the optional argument is the output directory.
 #include "formats.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-int main(void) {
+int main(int argc, char **argv) {
+    const char *dir = argc > 1 ? argv[1] : "/tmp";
+    char zip_path[4096], aligned_path[4096];
+    if (snprintf(zip_path, sizeof(zip_path), "%s/test.zip", dir) >=
+            (int)sizeof(zip_path) ||
+        snprintf(aligned_path, sizeof(aligned_path), "%s/test_aligned.zip", dir) >=
+            (int)sizeof(aligned_path)) {
+        fprintf(stderr, "FAIL: output path too long\n");
+        return 1;
+    }
+
     // 1. Create a test ZIP
     printf("=== Creating test ZIP ===\n");
-    zip_writer *zw = zip_writer_open("/tmp/test.zip");
+    zip_writer *zw = zip_writer_open(zip_path);
     if (!zw) { fprintf(stderr, "FAIL: zip_writer_open\n"); return 1; }
 
     const char *hello = "Hello, World!";
     const char *data = "Some binary data here\x00\x01\x02";
-    if (zip_writer_add(zw, "hello.txt", hello, strlen(hello), 0) < 0) { fprintf(stderr, "FAIL: add hello\n"); return 1; }
-    if (zip_writer_add(zw, "subdir/data.bin", data, 20, 0) < 0) { fprintf(stderr, "FAIL: add data\n"); return 1; }
+    if (zip_writer_add(zw, "hello.txt", hello, strlen(hello), 0, 0) < 0) { fprintf(stderr, "FAIL: add hello\n"); return 1; }
+    if (zip_writer_add(zw, "subdir/data.bin", data, 20, 0, 0) < 0) { fprintf(stderr, "FAIL: add data\n"); return 1; }
     if (zip_writer_close(zw) < 0) { fprintf(stderr, "FAIL: close writer\n"); return 1; }
-    printf("PASS: Created /tmp/test.zip\n");
+    printf("PASS: Created %s\n", zip_path);
 
     // 2. Read back
     printf("\n=== Reading test ZIP ===\n");
-    zip_archive *za = zip_open("/tmp/test.zip");
+    zip_archive *za = zip_open(zip_path);
     if (!za) { fprintf(stderr, "FAIL: zip_open\n"); return 1; }
 
     int n = zip_get_num_entries(za);
@@ -56,10 +66,10 @@ int main(void) {
 
     // 4. zipalign test
     printf("\n=== zipalign test ===\n");
-    if (zipalign_file("/tmp/test.zip", "/tmp/test_aligned.zip", 4) < 0) {
+    if (zipalign_file(zip_path, aligned_path, 4) < 0) {
         fprintf(stderr, "FAIL: zipalign_file\n"); return 1;
     }
-    za = zip_open("/tmp/test_aligned.zip");
+    za = zip_open(aligned_path);
     if (!za) { fprintf(stderr, "FAIL: zip_open aligned\n"); return 1; }
     n = zip_get_num_entries(za);
     printf("Aligned ZIP entries: %d\n", n);
