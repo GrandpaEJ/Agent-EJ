@@ -103,16 +103,18 @@ Full-screen screenshots were captured and checked for:
 - **File tools** — hash/rename panels
 - **Archive** — archive list and tools
 - **FTP server** — server settings/status
+- **Media** — WAV playback, seek/+10s controls
+- **PDF** — rendered a generated 1-page PDF, page/zoom controls
 - **Diagnostics** — process and device metrics
 - **Drawer and per-pane tabs**
 
-**Not individually screenshot-verified:** Media, PDF, FTP client, APK icon,
-Split install and Logcat layouts. They compile into the APK and are reachable,
-but their visual state was not captured in this round.
+**Not individually screenshot-verified:** FTP client, APK icon, Split install
+and Logcat layouts. They compile into the APK and are reachable, but their
+visual state was not captured in this round.
 
-The screenshots predate the final 14.6 MB rebuild. The ROOT toggle and
-BACKUP .APKS control were added after those captures, so the screens are
-verified but those two new controls were not seen in a screenshot.
+The screenshots include the current 14.6 MB rebuild. The ROOT toggle and
+BACKUP .APKS control were not exercised in a screenshot; root `su` is not
+available on the emulator.
 
 ## Not verified at runtime, or explicitly absent
 

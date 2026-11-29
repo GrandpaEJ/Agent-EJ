@@ -137,8 +137,8 @@ remaining rows were verified in an earlier device round.
 | APK signature | `apksigner` v2 `true` (v1/v3/v3.1/v4 false); debug cert SHA-256 `4b4dfb36…cfaa93b2` |
 | JNI exports | `nm -D` finds the earlier seven (`metricsRead`, `sysinfoRead`, `elfReport`, `verifyApk`, `dexStats`, `dexRefs`, `dexDiff`) plus `procList`/`procInfo`/`procKill`, `term*`, `archive*`/`gzip*`, `hashFile`/`batchRename`/`chmodPath`/`chownPath`/`findDuplicates`/`diskUsage`/`splitFile`/`joinFile`, `ftp*` (server and client), `apkIcon*` |
 | Emulator launch | Installed the current APK (lastUpdate 23:40) and launched `MainActivity` (`Status: ok`); emulator `emulator-5554` |
-| Screenshot-verified screens | App manager, Processes, Terminal (PTY `id`), File tools, Archive, FTP server, Diagnostics, drawer/tabs |
-| Not individually screenshot-verified | Media, PDF, FTP client, APK icon, Split install, Logcat |
+| Screenshot-verified screens | App manager, Processes, Terminal (PTY `id`), File tools, Archive, FTP server, Media (WAV playback), PDF (1-page render), Diagnostics, drawer/tabs |
+| Not individually screenshot-verified | FTP client, APK icon, Split install, Logcat |
 | Verify / ELF screens | Compiled into the APK; routes not individually opened in the smoke run |
 | Browser listing | 18 items in `/storage/emulated/0` |
 | APK entries | 115 entries from a 10 MB APK |
