@@ -278,6 +278,82 @@ def assemble_reference(binary, src, out, cwd):
              proc.stderr.decode("utf-8", "replace")[-400:]))
 
 
+def _write_random(path, size, seed):
+    """Write deterministic random bytes without allocating the whole file."""
+    rnd = random.Random(seed)
+    remaining = size
+    with open(path, "wb") as fh:
+        while remaining > 0:
+            n = min(64 * 1024, remaining)
+            if hasattr(rnd, "randbytes"):
+                chunk = rnd.randbytes(n)
+            else:
+                chunk = bytes(rnd.getrandbits(8) for _ in range(n))
+            fh.write(chunk)
+            remaining -= n
+
+
+def make_disk_tree(root, count):
+    """A two-level directory tree with `count` small files."""
+    shutil.rmtree(root, ignore_errors=True)
+    for i in range(count):
+        sub = os.path.join(root, "d%02d" % (i % 10),
+                           "s%02d" % ((i // 10) % 10))
+        os.makedirs(sub, exist_ok=True)
+        _write_text(os.path.join(sub, "f%03d.txt" % i),
+                    64 + (i * 37) % 4096, "disk%03d" % i)
+
+
+def make_duplicate_tree(root, groups=25, size=4096):
+    """25 pairs (50 duplicate files) plus 10 unique files."""
+    shutil.rmtree(root, ignore_errors=True)
+    for i in range(groups):
+        sub = os.path.join(root, "g%02d" % (i % 5))
+        os.makedirs(sub, exist_ok=True)
+        data = _det_random(size + i * 37, 0xD00D + i)
+        for tag in ("orig", "copy"):
+            with open(os.path.join(sub, "%s%02d.bin" % (tag, i)), "wb") as fh:
+                fh.write(data)
+    unique = os.path.join(root, "unique")
+    os.makedirs(unique, exist_ok=True)
+    for i in range(10):
+        _write_text(os.path.join(unique, "u%02d.txt" % i),
+                    256 + i * 11, "unique%02d" % i)
+
+
+def make_rename_tree(root, count):
+    shutil.rmtree(root, ignore_errors=True)
+    os.makedirs(root)
+    for i in range(count):
+        with open(os.path.join(root, "old_%03d.txt" % i), "w",
+                  encoding="ascii") as fh:
+            fh.write("rename %03d\n" % i)
+
+
+def make_archive_tree(root, count):
+    shutil.rmtree(root, ignore_errors=True)
+    for i in range(count):
+        sub = os.path.join(root, "a%02d" % (i % 5))
+        os.makedirs(sub, exist_ok=True)
+        _write_text(os.path.join(sub, "f%02d.txt" % i),
+                    512 + (i * 53) % 2048, "archive%02d" % i)
+
+
+def create_reference_archive(binary, src, out, cwd):
+    if os.path.exists(out):
+        os.unlink(out)
+    proc = subprocess.run(
+        [binary, "tool", "archive_create", "dir=%s" % src,
+         "out=%s" % out, "overwrite=1"],
+        cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+        timeout=120, check=False)
+    if proc.returncode != 0 or not os.path.exists(out):
+        raise RuntimeError(
+            "reference archive_create failed for %s (rc=%d): %s" %
+            (src, proc.returncode,
+             proc.stderr.decode("utf-8", "replace")[-400:]))
+
+
 # ---------------------------------------------------------------------------
 # Case construction
 # ---------------------------------------------------------------------------
@@ -351,6 +427,50 @@ def build_cases(selected, names, work, binary, cwd):
         add("dex_diff_%s" % variant, "dex_diff",
             ["path=%s" % ref_dex, "path_b=%s" % diff_dex], variant)
 
+    if "quick" in selected:
+        # MT-parity file/process/archive tools.  These are size-independent,
+        # so they run in quick and all (not in the full-only size sweep).
+        parity = os.path.join(work, "parity")
+        os.makedirs(parity, exist_ok=True)
+
+        hash_path = os.path.join(parity, "hash_8m.bin")
+        _write_random(hash_path, 8 * MIB, 0x8A5)
+        add("hash_file", "hash_file",
+            ["path=%s" % hash_path, "algo=md5,sha1,sha256,crc32"], "quick")
+
+        disk_root = os.path.join(parity, "disk")
+        make_disk_tree(disk_root, 200)
+        add("disk_usage", "disk_usage",
+            ["root=%s" % disk_root, "depth=2", "limit=10"], "quick")
+
+        dup_root = os.path.join(parity, "dups")
+        make_duplicate_tree(dup_root, groups=25)
+        add("find_duplicates", "find_duplicates",
+            ["root=%s" % dup_root], "quick")
+
+        rename_root = os.path.join(parity, "rename")
+        make_rename_tree(rename_root, 100)
+        add("batch_rename", "batch_rename",
+            ["dir=%s" % rename_root, "pattern=old_",
+             "replacement=new_", "prefix=pre_", "dry_run=1"], "quick")
+
+        add("proc_list", "proc_list", ["limit=20"], "quick")
+        add("term_exec", "term_exec", ["command=printf hi"], "quick")
+
+        archive_root = os.path.join(parity, "archive")
+        make_archive_tree(archive_root, 50)
+        # Unmeasured tool-created reference: archive_list stays a usable
+        # case even if the measured archive_create run fails.
+        archive_ref = os.path.join(parity, "archive_ref.tar.gz")
+        archive_made = os.path.join(parity, "archive_made.tar.gz")
+        create_reference_archive(binary, archive_root, archive_ref, cwd)
+        add("archive_create", "archive_create",
+            ["dir=%s" % archive_root, "out=%s" % archive_made,
+             "overwrite=1"], "quick",
+            pre=lambda p=archive_made: os.path.exists(p) and os.unlink(p))
+        add("archive_list", "archive_list",
+            ["path=%s" % archive_ref], "quick")
+
     if common and os.path.isfile(APK_PATH):
         if "verify_apk" in names:
             add("verify_apk", "verify_apk", ["path=%s" % APK_PATH], "common")
@@ -359,6 +479,9 @@ def build_cases(selected, names, work, binary, cwd):
         if "analyze_apk" in names:
             add("analyze_apk", "analyze_apk",
                 ["path=%s" % APK_PATH], "common")
+        if "quick" in selected and "apk_icon_list" in names:
+            add("apk_icon_list", "apk_icon_list",
+                ["path=%s" % APK_PATH], "quick")
 
     return cases
 

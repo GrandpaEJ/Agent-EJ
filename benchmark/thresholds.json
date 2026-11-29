@@ -9,6 +9,16 @@
     "verify_apk": {"max_wall_ms": 3000, "max_cpu_ms": 3000, "max_rss_kb": 262144},
     "arsc_info": {"max_wall_ms": 500, "max_cpu_ms": 300, "max_rss_kb": 131072},
     "analyze_apk": {"max_wall_ms": 3000, "max_cpu_ms": 3000, "max_rss_kb": 262144},
+    "apk_icon_list": {"max_wall_ms": 1000, "max_cpu_ms": 500, "max_rss_kb": 65536},
+
+    "hash_file": {"max_wall_ms": 1000, "max_cpu_ms": 500, "max_rss_kb": 8192},
+    "disk_usage": {"max_wall_ms": 500, "max_cpu_ms": 300, "max_rss_kb": 16384},
+    "find_duplicates": {"max_wall_ms": 1000, "max_cpu_ms": 500, "max_rss_kb": 16384},
+    "batch_rename": {"max_wall_ms": 500, "max_cpu_ms": 300, "max_rss_kb": 16384},
+    "proc_list": {"max_wall_ms": 1000, "max_cpu_ms": 500, "max_rss_kb": 16384},
+    "term_exec": {"max_wall_ms": 1000, "max_cpu_ms": 500, "max_rss_kb": 16384},
+    "archive_create": {"max_wall_ms": 1000, "max_cpu_ms": 500, "max_rss_kb": 16384},
+    "archive_list": {"max_wall_ms": 500, "max_cpu_ms": 300, "max_rss_kb": 16384},
 
     "zip_create_quick": {"max_wall_ms": 1000, "max_cpu_ms": 500, "max_rss_kb": 131072},
     "zip_list_quick": {"max_wall_ms": 500, "max_cpu_ms": 300, "max_rss_kb": 131072},

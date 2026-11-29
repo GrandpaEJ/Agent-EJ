@@ -89,6 +89,8 @@ expected = {
     "zip_create_quick", "zip_list_quick", "zip_test_quick",
     "zip_extract_quick", "smali_assemble_quick", "dex_stats_quick",
     "dex_refs_find_quick", "dex_diff_quick",
+    "hash_file", "disk_usage", "find_duplicates", "batch_rename",
+    "proc_list", "term_exec", "archive_create", "archive_list",
 }
 cases = doc.get("cases")
 if not isinstance(cases, list) or not cases:

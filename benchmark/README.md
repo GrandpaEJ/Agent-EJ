@@ -139,7 +139,10 @@ never builds anything.
 - Fixtures are generated deterministically in `/tmp/opencode`: mixed
   text/binary ZIP trees (quick 20 files/1 MiB, full 500 files/20 MiB) and
   Smali classes (quick 1, full 200) with unique class, method and
-  `const-string` names. No Java, baksmali or smali.jar is required.
+  `const-string` names. The MT-parity cases add an 8 MiB hash file, a
+  200-file depth-2 tree, 25 duplicate pairs (50 files) plus 10 uniques, a
+  100-file rename tree and a 50-file archive tree. No Java, baksmali or
+  smali.jar is required.
 - `--repeat N` runs each case N times: **max** RSS, **median** wall and CPU.
   Fixtures and temp files are removed on exit.
 
@@ -167,48 +170,72 @@ tool exit, invalid JSON, tool-reported error, timeout or divergence.
 
 ### Measured baseline (release build, this machine)
 
-`./agent-ej` = **615,752 bytes**, commit `c8aff81`, 16 CPUs,
+`./agent-ej` = **707,000 bytes (~691 KiB)**, commit `d892226`
+(this benchmark batch is uncommitted; no version bump), 16 CPUs,
 `MemTotal` 32,218,664 kB, Linux 6.12.118, x86_64, measured 2026-11-29.
 Values below are the median wall/CPU and max RSS of 3 runs per case; reruns
-vary by a few ms. `verify_apk` / `analyze_apk` / `arsc_info` use
-`android/app/build/outputs/apk/debug/app-debug.apk` (12,830,857 bytes) when
-it exists; otherwise those cases are skipped.
+vary by a few ms. `verify_apk` / `analyze_apk` / `arsc_info` /
+`apk_icon_list` use `android/app/build/outputs/apk/debug/app-debug.apk`
+(12,576,621 bytes) when it exists; otherwise those cases are skipped.
 
 | case | wall_ms | cpu_ms | rss_kb | budget (wall/cpu/rss) |
 |---|---:|---:|---:|---|
-| `sysinfo` | 2.5 | 2.1 | 1596 | 250/100/8192 |
-| `elf_info` | 2.5 | 2.2 | 1732 | 500/250/65536 |
-| `elf_symbols` | 3.6 | 2.4 | 1728 | 500/250/65536 |
-| `elf_strings` | 5.8 | 5.0 | 1820 | 500/250/65536 |
-| `zip_create_quick` | 3.6 | 2.4 | 1788 | 1000/500/131072 |
-| `zip_list_quick` | 2.5 | 2.0 | 1632 | 500/300/131072 |
-| `zip_test_quick` | 2.5 | 2.2 | 1656 | 1000/500/131072 |
-| `zip_extract_quick` | 3.6 | 2.9 | 1548 | 1000/500/131072 |
-| `smali_assemble_quick` | 3.6 | 2.6 | 1796 | 1000/500/65536 |
-| `dex_stats_quick` | 2.5 | 1.9 | 1652 | 500/250/65536 |
-| `dex_refs_find_quick` | 2.5 | 1.9 | 1732 | 500/250/65536 |
-| `dex_diff_quick` | 2.5 | 2.1 | 1588 | 500/250/65536 |
-| `zip_create_full` | 6.8 | 6.5 | 1760 | 2000/1500/131072 |
-| `zip_list_full` | 4.6 | 3.9 | 1756 | 1000/500/131072 |
-| `zip_test_full` | 5.8 | 4.6 | 1756 | 2000/1500/131072 |
-| `zip_extract_full` | 21.7 | 20.9 | 1644 | 2000/1500/131072 |
-| `smali_assemble_full` | 14.3 | 12.9 | 3228 | 2000/1500/131072 |
-| `dex_stats_full` | 3.6 | 2.5 | 1648 | 1000/500/131072 |
-| `dex_refs_find_full` | 3.6 | 2.6 | 1736 | 1000/500/131072 |
-| `dex_diff_full` | 5.7 | 5.0 | 1648 | 1000/500/131072 |
-| `verify_apk` | 482.5 | 480.8 | 25592 | 3000/3000/262144 |
-| `arsc_info` | 9.2 | 8.6 | 12872 | 500/300/131072 |
-| `analyze_apk` | 322.6 | 320.5 | 44532 | 3000/3000/262144 |
+| `sysinfo` | 3.7 | 2.8 | 1644 | 250/100/8192 |
+| `elf_info` | 3.6 | 2.5 | 1620 | 500/250/65536 |
+| `elf_symbols` | 3.7 | 2.7 | 1632 | 500/250/65536 |
+| `elf_strings` | 6.8 | 5.8 | 1892 | 500/250/65536 |
+| `zip_create_quick` | 3.7 | 2.5 | 1788 | 1000/500/131072 |
+| `zip_list_quick` | 3.7 | 2.3 | 1556 | 500/300/131072 |
+| `zip_test_quick` | 3.7 | 2.5 | 1612 | 1000/500/131072 |
+| `zip_extract_quick` | 4.7 | 3.5 | 1644 | 1000/500/131072 |
+| `smali_assemble_quick` | 3.6 | 3.0 | 1648 | 1000/500/65536 |
+| `dex_stats_quick` | 2.5 | 2.0 | 1620 | 500/250/65536 |
+| `dex_refs_find_quick` | 3.7 | 2.5 | 1616 | 500/250/65536 |
+| `dex_diff_quick` | 2.5 | 2.2 | 1796 | 500/250/65536 |
+| `zip_create_full` | 8.0 | 6.6 | 1592 | 2000/1500/131072 |
+| `zip_list_full` | 5.8 | 4.5 | 1796 | 1000/500/131072 |
+| `zip_test_full` | 5.9 | 5.3 | 1620 | 2000/1500/131072 |
+| `zip_extract_full` | 21.8 | 21.0 | 1588 | 2000/1500/131072 |
+| `smali_assemble_full` | 15.6 | 14.1 | 3172 | 2000/1500/131072 |
+| `dex_stats_full` | 3.8 | 3.1 | 1592 | 1000/500/131072 |
+| `dex_refs_find_full` | 3.9 | 3.2 | 1592 | 1000/500/131072 |
+| `dex_diff_full` | 7.1 | 5.7 | 1588 | 1000/500/131072 |
+| `hash_file` | 4.0 | 3.3 | 1600 | 1000/500/8192 |
+| `disk_usage` | 5.9 | 4.6 | 1684 | 500/300/16384 |
+| `find_duplicates` | 5.9 | 5.4 | 1740 | 1000/500/16384 |
+| `batch_rename` | 3.7 | 3.1 | 1656 | 500/300/16384 |
+| `proc_list` | 16.5 | 15.3 | 1788 | 1000/500/16384 |
+| `term_exec` | 16.5 | 5.8 | 3496 | 1000/500/16384 |
+| `archive_create` | 5.9 | 4.4 | 1608 | 1000/500/16384 |
+| `archive_list` | 3.7 | 2.5 | 1736 | 500/300/16384 |
+| `verify_apk` | 502.1 | 499.7 | 25564 | 3000/3000/262144 |
+| `arsc_info` | 10.3 | 9.1 | 12644 | 500/300/131072 |
+| `analyze_apk` | 347.6 | 346.1 | 44492 | 3000/3000/262144 |
+| `apk_icon_list` | 5.1 | 3.3 | 1824 | 1000/500/65536 |
 
-**All 23 cases pass**: 918.1 ms summed wall, 898.5 ms CPU, 44,532 KB peak
-RSS. The consistent ~1.6–1.8 MiB floor on trivial cases is the measurement
-launcher's own pre-fork RSS, not the binary allocating 2 MiB; the 20 MiB ZIP
-and 200-class Smali cases stay under 5 MiB. The two APK operations dominate:
-`verify_apk` (~0.48 s, 25 MB) and `analyze_apk` (~0.32 s, 44 MB), both well
-inside their 256 MiB cap. No operation exceeded its budget in this baseline;
-the earlier direct-`wait4` run showed the 13.6 MiB harness artifact on every
-trivial case, which is why the launcher path is the default and the raw
-value is kept in the JSON for comparison.
+**All 32 cases pass**: 1,045.0 ms summed wall, 1,000.3 ms CPU, 44,492 KB
+peak RSS. The consistent ~1.6–1.8 MiB floor on trivial cases is the
+measurement launcher's own pre-fork RSS, not the binary allocating 2 MiB;
+the 20 MiB ZIP and 200-class Smali cases stay under 4 MiB. The MT-parity
+additions are cheap: `hash_file` streams the 8 MiB file at 1.6 MB RSS
+(against an 8 MiB budget), `disk_usage` / `find_duplicates` /
+`batch_rename` stay near 2 MB,
+`proc_list` and `term_exec` cost ~16 ms (PTY startup included),
+`archive_create` / `archive_list` take 4–6 ms, and `apk_icon_list` is
+~5 ms / 1.8 MB. The APK operations dominate: `verify_apk` (~0.50 s, 25 MB)
+and `analyze_apk` (~0.35 s, 44 MB), both well inside their 256 MiB cap. No
+operation exceeded its budget in this baseline; the earlier direct-`wait4`
+run showed the 13.6 MiB harness artifact on every trivial case, which is
+why the launcher path is the default and the raw value is kept in the JSON
+for comparison.
+
+Behavioural note: `archive_list` on the `.tar.gz` produced by
+`archive_create` reports `kind` `"gzip"` with one synthetic entry (the
+uncompressed tar size), not the tar member list. The case validates JSON,
+exit status and resources; it does not assert that gzip-wrapped tar members
+are expanded. The nine parity cases add ~70 ms of measured work;
+`--suite all` with one repetition takes ~1.3 s on this machine, while
+`--repeat 3` takes ~3.4 s because the two APK cases are repeated.
 
 ### Thresholds
 
@@ -220,8 +247,11 @@ above and are deliberately looser than the medians (≈5–100× wall/CPU) so a
 loaded CI box does not flake, while RSS caps still catch a real leak. Pass
 `--thresholds PATH` to override them. The RSS ceilings follow `AGENTS.md`
 §4: sysinfo 8 MiB, ELF 64 MiB, ZIP 128 MiB, APK verify/analyze 256 MiB.
-Do not raise a ceiling to make a failing run green without recording the
-regression and the new measured baseline here.
+The MT-parity quick/all cases use 8 MiB for `hash_file` (to prove the 8 MiB
+file is streamed), 16 MiB for the other file/process/archive tools, and
+64 MiB for `apk_icon_list`; they run in quick and all, not in the full-only
+size sweep. Do not raise a ceiling to make a failing run green without
+recording the regression and the new measured baseline here.
 
 ### Regression test
 
