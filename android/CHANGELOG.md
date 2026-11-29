@@ -7,6 +7,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [New Released]
 
+## [0.9.0] - 2026-11-29
+
+### Added
+- Native ELF analyzer screen with sections, symbols, DT_NEEDED and hardening flags
+- Native APK signature verification screen (v1 digests, v2/v3/v3.1 RSA, cert SHA-256/subject) with honest limitations
+- Diagnostics screen: live process RSS/peak/VM/CPU plus device-wide /proc memory, load and CPU deltas
+- JNI bridges for ELF, APK verify, DEX stats/xrefs/diff, process metrics and device sysinfo
+- Buildable Gradle 8.9 wrapper with NDK 27.2, CMake 3.22.1 and platform 35; verified debug APK with v2 signature
+
+
 ## [0.8.0] - 2026-11-16
 
 ### Added
