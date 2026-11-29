@@ -2,6 +2,7 @@
 #define TOOLS_INTERNAL_H
 
 #include "cJSON.h"
+#include "metrics.h"
 
 char* execute_memorize(cJSON* args);
 char* execute_recall(cJSON* args);
@@ -38,6 +39,20 @@ char* execute_arsc_encode(cJSON* args);
 char* execute_arsc_info(cJSON* args);
 char* execute_arsc_compile(cJSON* args);
 char* execute_sigkill(cJSON* args);
+char* execute_elf_info(cJSON* args);
+char* execute_elf_symbols(cJSON* args);
+char* execute_elf_needed(cJSON* args);
+char* execute_elf_strings(cJSON* args);
+char* execute_sysinfo(cJSON* args);
+char* execute_zip_list(cJSON* args);
+char* execute_zip_info(cJSON* args);
+char* execute_zip_extract(cJSON* args);
+char* execute_zip_create(cJSON* args);
+char* execute_zip_test(cJSON* args);
+char* execute_dex_stats(cJSON* args);
+char* execute_dex_refs(cJSON* args);
+char* execute_dex_diff(cJSON* args);
+char* execute_verify_apk(cJSON* args);
 
 // Helpers
 int resolve_default_key_path(char *out, size_t cap);
@@ -46,5 +61,11 @@ int is_path_safe(const char* path);
 char* str_tolower(const char* s);
 int check_safety(const char* action);
 char* execute_run_command_from(const char *cmd);
+
+// Registration extensions (tool_dispatch.c)
+char* tools_execute_ext(const char* name, cJSON* args);
+void tools_append_extra(cJSON* array);
+const char* tools_schema_core(void);
+void tools_log_tool_metrics(const char* name, const ej_metrics_delta* d);
 
 #endif

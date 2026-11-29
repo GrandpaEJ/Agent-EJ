@@ -169,14 +169,20 @@ int main(int argc, char** argv) {
         char* result = tools_execute(argv[2], args);
         cJSON_Delete(args);
         printf("%s\n", result ? result : "null");
-        /* Direct tool execution reports failure through a numeric JSON
-         * "status" field (e.g. smali_assemble); surface it as the process
-         * exit code so shell callers can detect it. */
+        /* Direct tool execution reports failure through a numeric "status"
+         * (e.g. smali_assemble, elf_*), a numeric "rc" (zip_*) or a non-empty
+         * "error" string (dex_*, unknown skills); surface any of them as the
+         * process exit code so shell callers can detect it. */
         int rc = 0;
         cJSON* parsed = result ? cJSON_Parse(result) : NULL;
         if (parsed) {
             cJSON* status = cJSON_GetObjectItem(parsed, "status");
+            cJSON* code = cJSON_GetObjectItem(parsed, "rc");
+            cJSON* error = cJSON_GetObjectItem(parsed, "error");
             if (cJSON_IsNumber(status) && cJSON_GetNumberValue(status) != 0) rc = 1;
+            if (cJSON_IsNumber(code) && cJSON_GetNumberValue(code) != 0) rc = 1;
+            if (cJSON_IsString(error) && error->valuestring &&
+                error->valuestring[0] != '\0') rc = 1;
             cJSON_Delete(parsed);
         }
         free(result);
