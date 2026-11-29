@@ -71,8 +71,9 @@ private sealed interface Popup {
 }
 
 /**
- * The file manager: one or two panes (MT's dual-pane commander), the bars for
- * whichever pane is active, and every dialog and tool those panes can start.
+ * The file manager: one or two panes (MT's dual-pane commander), each with its
+ * own tab strip, the bars for whichever pane is active, and every dialog and
+ * tool those panes can start.
  */
 @Composable
 fun Commander(
@@ -265,6 +266,13 @@ fun Commander(
                         Modifier.weight(1f).fillMaxHeight()
                             .background(if (isActive || !dual) MaterialTheme.colorScheme.background else Ej.colors.paneIdle)
                     ) {
+                        PaneTabs(
+                            pane = p,
+                            paneActive = isActive,
+                            onSelect = { index -> onActivate(i); p.selectTab(index) },
+                            onNew = { onActivate(i); p.newTab(p.path) },
+                            onClose = { index -> onActivate(i); p.closeTab(index) }
+                        )
                         // MT: any touch in a pane makes it the active one (bars follow it).
                         Box(Modifier.weight(1f).pointerInput(i) {
                             awaitEachGesture { awaitFirstDown(requireUnconsumed = false); onActivate(i) }

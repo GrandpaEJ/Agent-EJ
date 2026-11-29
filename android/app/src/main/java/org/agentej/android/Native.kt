@@ -127,4 +127,91 @@ object Native {
     external fun dexRefs(path: String, entry: String?, mode: String, query: String, limit: Int): String
     /** Semantic JSON diff of two DEX images; "-1\tdetail" when either image is unreadable. */
     external fun dexDiff(pathA: String, entryA: String?, pathB: String, entryB: String?): String
+
+    // process manager
+    /** /proc list as JSON {status,count,total,sort,limit,filter,truncated,processes[...]}; [limit] max 512. */
+    external fun procList(sort: String, limit: Int, filter: String): String
+    /** One JSON object ({status,pid,ppid,uid,state,...}) or "-1\tdetail" when the pid is gone. */
+    external fun procInfo(pid: Int): String
+    /** Sends [signal] (clamped 0..64) to [pid] via procman_kill; [force] allows pid 1. "0" or "-1\tdetail". */
+    external fun procKill(pid: Int, signal: Int, force: Boolean): String
+
+    // terminal
+    /** PTY running [command], or an interactive shell when null; cols 20..300, rows 5..200; 0 on failure. */
+    external fun termOpen(command: String?, cols: Int, rows: Int): Long
+    /** Writes [data] as UTF-8; returns bytes accepted (may be partial) or -1. */
+    external fun termWrite(handle: Long, data: String): Int
+    /** Raw pending bytes (up to 4096); empty array = timeout, null = EOF/error. [timeoutMs] clamped 0..5000. */
+    external fun termRead(handle: Long, timeoutMs: Int): ByteArray?
+    /** Resizes the PTY (cols 20..300, rows 5..200); 0 ok, -1 invalid handle. */
+    external fun termResize(handle: Long, cols: Int, rows: Int): Int
+    /** Closes the PTY, kills and reaps the child; safe on 0. */
+    external fun termClose(handle: Long)
+    /** One-shot command as JSON {status,exit_code,output}; status 1 = engine failure, 124 = timeout.
+     *  [timeoutMs] clamped 1..120000; captured output is capped near 4 MiB. */
+    external fun termExec(command: String, timeoutMs: Int): String
+
+    // archive (tar/gzip beyond the zip calls above)
+    /** "zip", "tar", "gzip" or "unknown", detected by content rather than extension. */
+    external fun archiveKind(path: String): String
+    /** Rows "idx\tname\tsize\tdir" (dir 0/1, C0 controls in names become spaces);
+     *  null when the archive cannot be opened. */
+    external fun archiveList(path: String): Array<String>?
+    /** Extracts all safe entries below [out]; "0\tdetail" or "-1\tdetail". */
+    external fun archiveExtract(path: String, out: String): String
+    /** Deterministic ustar of [dir] at [out]; [gzip] writes a .tar.gz. An existing
+     *  output is replaced. "0\tdetail" or "-1\tdetail". */
+    external fun archiveCreate(dir: String, out: String, gzip: Boolean): String
+    /** One gzip member (mtime 0) at [out]; "0\tdetail" or "-1\tdetail". */
+    external fun gzipCompress(path: String, out: String): String
+    /** Concatenated gzip members; [maxOut] is clamped to 1..4 GiB, 0 = 1 GiB.
+     *  "0\tdetail" or "-1\tdetail". */
+    external fun gzipDecompress(path: String, out: String, maxOut: Long): String
+
+    // file utilities
+    /** [algos] is "md5,sha1,sha256,crc32" (also +, |, spaces; empty/all = every
+     *  hash). Returns "md5=... sha1=..." or "-1\tdetail". */
+    external fun hashFile(path: String, algos: String): String
+    /** Core JSON {status,dir,dry_run,recursive,changes[...],scanned,matched,renamed,skipped,failed};
+     *  status -1 + error when the root cannot be read. */
+    external fun batchRename(
+        dir: String, pattern: String, replacement: String, prefix: String, suffix: String,
+        start: Int, dryRun: Boolean, recursive: Boolean
+    ): String
+    /** Numeric [mode] (masked with 07777, e.g. 493/0x1ED for 0755). JSON
+     *  {status,path,mode,recursive,changed,failed,skipped}; status -1 + error on failure. */
+    external fun chmodPath(path: String, mode: Int, recursive: Boolean): String
+    /** uid/gid of -1 leave that id unchanged. JSON
+     *  {status,path,uid,gid,recursive,changed,failed,skipped}; status -1 + error on failure. */
+    external fun chownPath(path: String, uid: Int, gid: Int, recursive: Boolean): String
+    /** Core JSON duplicate report; [maxFiles] <= 0 uses the core default (10000). */
+    external fun findDuplicates(root: String, minSize: Long, maxFiles: Int): String
+    /** Core JSON apparent-size report; [depth] 0..64, [limit] 1..1000 ([limit] <= 0 = 20). */
+    external fun diskUsage(root: String, depth: Int, limit: Int): String
+    /** Streams into "<outPrefix>.partNNN" (001...) without overwriting parts. JSON
+     *  {status,path,out_prefix,chunk_size,parts,bytes}; status -1 + error on failure. */
+    external fun splitFile(path: String, outPrefix: String, chunk: Long): String
+    /** Joins parts 1..[parts] into [out] without overwriting it. JSON
+     *  {status,prefix,out,parts,bytes}; status -1 + error on failure. */
+    external fun joinFile(prefix: String, out: String, parts: Int): String
+
+    // FTP server (LAN, RFC 959 subset, no TLS)
+    /** Starts the blocking server in a detached thread and waits briefly for its
+     *  listener. JSON {status,port,url[,note]}; status -1 + error on failure.
+     *  [port] 0 binds an ephemeral port; [user] null/empty is anonymous. */
+    external fun ftpStart(root: String, port: Int, user: String?, pass: String?, readOnly: Boolean): String
+    /** Sets the stop flag and waits briefly for the worker; "0\tstopped",
+     *  "0\tstopping" or "0\tnot running". */
+    external fun ftpStop(): String
+    /** JSON {status,running[,port,root,read_only,requests]}; running false when idle. */
+    external fun ftpStatus(): String
+
+    // APK launcher icon
+    /** Rows "entry\tconfig\tis_icon" (is_icon 0 = adaptive-icon XML, not replaceable);
+     *  null when the APK or its manifest/resources cannot be read. */
+    external fun apkIconList(path: String): Array<String>?
+    /** Replaces every raster icon of the manifest icon resource, or just [entry] when
+     *  non-empty. [key]/[cert] are optional signing paths (empty = unsigned / built-in
+     *  certificate). "0\treplaced=N" or "-1\tdetail". */
+    external fun apkIconReplace(apk: String, png: String, entry: String?, out: String, key: String?, cert: String?): String
 }

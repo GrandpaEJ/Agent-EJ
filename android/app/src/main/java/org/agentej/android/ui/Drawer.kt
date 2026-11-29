@@ -16,10 +16,15 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -93,6 +98,33 @@ fun DrawerContent(current: String, prefs: Prefs, onOpen: (String) -> Unit, onRou
             Section("Tools")
             DrawerRow(Icons.Default.Info, "Diagnostics", null, false, sub = "Process memory and CPU") {
                 onRoute(Route.Diagnostics)
+            }
+            DrawerRow(EjIcons.Phone, "App manager", null, false, sub = "Installed apps and backups") {
+                onRoute(Route.AppManager)
+            }
+            DrawerRow(Icons.Default.Build, "Processes", null, false, sub = "Live /proc, kill") {
+                onRoute(Route.Processes)
+            }
+            DrawerRow(Icons.Default.PlayArrow, "Terminal", null, false, sub = "PTY shell") {
+                onRoute(Route.Terminal)
+            }
+            DrawerRow(Icons.Default.List, "Logcat", null, false, sub = "Live log") {
+                onRoute(Route.Logcat)
+            }
+            DrawerRow(EjIcons.Tools, "File tools", null, false, sub = "Hash, rename, duplicates") {
+                onRoute(Route.FileTools)
+            }
+            DrawerRow(EjIcons.Zip, "Archive", null, false, sub = "TAR, GZIP, ZIP") {
+                onRoute(Route.Archive)
+            }
+            DrawerRow(EjIcons.Share, "FTP server", null, false, sub = "Share over LAN") {
+                onRoute(Route.Ftp)
+            }
+            DrawerRow(Icons.Default.Edit, "APK icon", null, false, sub = "Replace launcher icons") {
+                onRoute(Route.ApkIcon)
+            }
+            DrawerRow(Icons.Default.Add, "Split install", null, false, sub = "Install .apks / .xapk") {
+                onRoute(Route.SplitInstall)
             }
 
             HorizontalDivider(Modifier.padding(top = 6.dp), color = MaterialTheme.colorScheme.outlineVariant)

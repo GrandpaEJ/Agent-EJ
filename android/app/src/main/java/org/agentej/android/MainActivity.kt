@@ -51,7 +51,10 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import org.agentej.android.ui.AgentXTheme
+import org.agentej.android.ui.ApkIconScreen
 import org.agentej.android.ui.ApkScreen
+import org.agentej.android.ui.AppManagerScreen
+import org.agentej.android.ui.ArchiveScreen
 import org.agentej.android.ui.Commander
 import org.agentej.android.ui.DexEditorScreen
 import org.agentej.android.ui.DexEditorState
@@ -59,7 +62,13 @@ import org.agentej.android.ui.DexSource
 import org.agentej.android.ui.DiagnosticsScreen
 import org.agentej.android.ui.DrawerContent
 import org.agentej.android.ui.ElfScreen
+import org.agentej.android.ui.FileToolsScreen
+import org.agentej.android.ui.FtpScreen
 import org.agentej.android.ui.HexScreen
+import org.agentej.android.ui.LogcatScreen
+import org.agentej.android.ui.ProcessScreen
+import org.agentej.android.ui.SplitInstallScreen
+import org.agentej.android.ui.TerminalScreen
 import org.agentej.android.ui.TranslateScreen
 import org.agentej.android.ui.ImageScreen
 import org.agentej.android.ui.Pane
@@ -81,6 +90,15 @@ sealed class Route {
     data class Elf(val target: Target) : Route()
     class Dex(src: DexSource) : Route() { val state = DexEditorState(src) }
     data object Diagnostics : Route()
+    data object AppManager : Route()
+    data object Processes : Route()
+    data object Terminal : Route()
+    data object Logcat : Route()
+    data object FileTools : Route()
+    data object Archive : Route()
+    data object Ftp : Route()
+    data object ApkIcon : Route()
+    data object SplitInstall : Route()
 }
 
 /** A back-stack slot; [id] keys its saved UI state (scroll position, tabs). */
@@ -222,6 +240,15 @@ private fun Shell() {
                 is Route.Elf -> ElfScreen(route.target, onBack = pop)
                 is Route.Dex -> DexEditorScreen(route.state, onBack = pop, onView = { t, b, l, n, save -> push(Route.Text(t, b, line = l, needle = n, onSave = save)) })
                 is Route.Diagnostics -> DiagnosticsScreen(onBack = pop)
+                is Route.AppManager -> AppManagerScreen(onBack = pop)
+                is Route.Processes -> ProcessScreen(onBack = pop)
+                is Route.Terminal -> TerminalScreen(onBack = pop)
+                is Route.Logcat -> LogcatScreen(onBack = pop)
+                is Route.FileTools -> FileToolsScreen(onBack = pop)
+                is Route.Archive -> ArchiveScreen(onBack = pop)
+                is Route.Ftp -> FtpScreen(onBack = pop)
+                is Route.ApkIcon -> ApkIconScreen(onBack = pop)
+                is Route.SplitInstall -> SplitInstallScreen(onBack = pop)
             }
         }
     }
