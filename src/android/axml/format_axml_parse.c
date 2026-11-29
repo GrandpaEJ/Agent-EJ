@@ -40,17 +40,31 @@ int axml_add_event(axml_ctx *ctx, int type, int line, int ns, int name) {
 
 static int parse_start_elem(axml_ctx *ctx, const uint8_t *data, uint32_t size) {
     // Chunk header: type(2) + header_size(2) + size(4) = 8 bytes
-    // Then: line(4) + comment(4) + ns(4) + name(4) + attr_start(2)
-    //       + attr_size(2) + attr_count(2) + id(2) + class(2) + style(2)
-    // Attributes start at offset 36
+    // ResXMLTree_node: line(4) + comment(4) = 16 bytes
+    // ResXMLTree_attrExt: ns(4) + name(4) + attr_start(2) + attr_size(2)
+    //       + attr_count(2) + id(2) + class(2) + style(2) = 36 bytes
     if (size < 36) return -1;
     uint32_t line, ns_idx, name_idx;
     r32(data + 8, &line);
     r32(data + 16, &ns_idx);
     r32(data + 20, &name_idx);
 
-    uint16_t attr_count;
+    uint16_t attr_start, attr_size, attr_count;
+    r16(data + 24, &attr_start);
+    r16(data + 26, &attr_size);
     r16(data + 28, &attr_count);
+
+    /* Attribute records start at the attrExt base (chunk+16) plus
+     * attributeStart; each record is attributeSize bytes and the first
+     * record must at least cover ResXMLTree_attribute (20 bytes).  Validate
+     * the complete array before touching any of it. */
+    uint64_t attrs_off = (uint64_t)16 + attr_start;
+    if (attr_count) {
+        if (attr_start < 20 || attr_size < 20) return -1;
+        if (attrs_off > size) return -1;
+        if ((uint64_t)attr_count * attr_size > (uint64_t)size - attrs_off)
+            return -1;
+    }
 
     int idx = ctx->event_count;
     if (axml_add_event(ctx, 2, (int)line, (int)ns_idx, (int)name_idx)) return -1;
@@ -68,8 +82,7 @@ static int parse_start_elem(axml_ctx *ctx, const uint8_t *data, uint32_t size) {
         return -1;
 
     for (uint16_t i = 0; i < attr_count; i++) {
-        uint32_t a_off = 36 + i * 20;
-        if (a_off + 20 > size) break;
+        uint64_t a_off = attrs_off + (uint64_t)i * attr_size;
         uint32_t ans, aname, raw_val;
         r32(data + a_off, &ans);
         r32(data + a_off + 4, &aname);
@@ -93,20 +106,20 @@ axml_ctx *axml_parse(const uint8_t *data, size_t size) {
     r32(data, &magic);
     r32(data + 4, &file_size);
     if (magic != AXML_MAGIC) return NULL;
-    if (file_size > size) return NULL;
+    if (file_size > size || file_size < 8) return NULL;
 
     axml_ctx *ctx = calloc(1, sizeof(axml_ctx));
     if (!ctx) return NULL;
 
     uint32_t off = 8;
-    while (off + 8 <= file_size) {
+    while (file_size - off >= 8) {
         uint16_t type, hdr_size;
         uint32_t chunk_size;
         r16(data + off, &type);
         r16(data + off + 2, &hdr_size);
         r32(data + off + 4, &chunk_size);
 
-        if (chunk_size < 8 || off + chunk_size > file_size) break;
+        if (chunk_size < 8 || chunk_size > file_size - off) break;
         const uint8_t *chunk_data = data + off;
 
         switch (type) {
@@ -117,26 +130,27 @@ axml_ctx *axml_parse(const uint8_t *data, size_t size) {
         case CHUNK_RESOURCE_MAP:
             axml_parse_resmap(ctx, chunk_data, chunk_size);
             break;
-        case CHUNK_START_NS: {
-            uint32_t line, prefix, uri;
-            r32(chunk_data + 8, &line);
-            r32(chunk_data + 16, &prefix);
-            r32(chunk_data + 20, &uri);
-            axml_add_event(ctx, 0, (int)line, (int)prefix, (int)uri);
-            break;
-        }
+        case CHUNK_START_NS:
         case CHUNK_END_NS: {
+            /* node (16) + namespaceExt prefix/uri (8) */
+            if (chunk_size < 24) { axml_free(ctx); return NULL; }
             uint32_t line, prefix, uri;
             r32(chunk_data + 8, &line);
             r32(chunk_data + 16, &prefix);
             r32(chunk_data + 20, &uri);
-            axml_add_event(ctx, 1, (int)line, (int)prefix, (int)uri);
+            axml_add_event(ctx, type == CHUNK_START_NS ? 0 : 1,
+                           (int)line, (int)prefix, (int)uri);
             break;
         }
         case CHUNK_START_ELEM:
-            parse_start_elem(ctx, chunk_data, chunk_size);
+            if (parse_start_elem(ctx, chunk_data, chunk_size)) {
+                axml_free(ctx);
+                return NULL;
+            }
             break;
         case CHUNK_END_ELEM: {
+            /* node (16) + endElementExt ns/name (8) */
+            if (chunk_size < 24) { axml_free(ctx); return NULL; }
             uint32_t line, ns, name;
             r32(chunk_data + 8, &line);
             r32(chunk_data + 16, &ns);
@@ -145,6 +159,8 @@ axml_ctx *axml_parse(const uint8_t *data, size_t size) {
             break;
         }
         case CHUNK_TEXT: {
+            /* node (16) + cdataExt data/typedData (8) */
+            if (chunk_size < 24) { axml_free(ctx); return NULL; }
             uint32_t line, val_idx;
             r32(chunk_data + 8, &line);
             r32(chunk_data + 16, &val_idx);

@@ -6,6 +6,11 @@
 uint16_t arsc_r16(const uint8_t *p) { return p[0] | (p[1] << 8); }
 uint32_t arsc_r32(const uint8_t *p) { return (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24); }
 
+/* Implemented in format_arsc_pool.c / format_arsc_bounds.c. */
+int arsc_pool_check(const uint8_t *pool, uint32_t avail, uint32_t *count_out);
+int arsc_package_chunks_ok(const uint8_t *data, uint32_t pkg_off, uint32_t cs,
+                           uint16_t hdr);
+
 const char *arsc_sp_string(const uint8_t *pool, uint32_t index) {
     if (!pool) return NULL;
     if (index >= arsc_r32(pool + 8)) return NULL;
@@ -25,7 +30,8 @@ const char *arsc_sp_string(const uint8_t *pool, uint32_t index) {
     }
     uint16_t len = arsc_r16(p); p += 2;
     char *out = buf;
-    for (uint16_t i = 0; i < len && (size_t)(out - buf) < 510; i++) {
+    /* A UTF-16 unit expands to at most three bytes; keep room for the NUL. */
+    for (uint16_t i = 0; i < len && (size_t)(out - buf) + 3 < sizeof(buf); i++) {
         uint16_t wc = arsc_r16(p + i*2);
         if (wc < 0x80) *out++ = (char)wc;
         else if (wc < 0x800) { *out++ = 0xC0|(wc>>6); *out++ = 0x80|(wc&0x3F); }
@@ -41,83 +47,109 @@ arsc_ctx *arsc_parse(const uint8_t *data, size_t size) {
     uint16_t hdr_sz = arsc_r16(data + 2);
     uint32_t chunk_sz = arsc_r32(data + 4);
     if (type != RES_TABLE_TYPE || chunk_sz > size) return NULL;
+    if (hdr_sz < 12 || hdr_sz > chunk_sz) return NULL;
     arsc_ctx *ctx = calloc(1, sizeof(arsc_ctx));
     if (!ctx) return NULL;
     ctx->data = data; ctx->size = chunk_sz;
     uint32_t off = hdr_sz;
-    while (off + 8 <= chunk_sz) {
+    while (chunk_sz - off >= 8) {
         uint16_t ct = arsc_r16(data + off), chs = arsc_r16(data + off + 2);
         uint32_t cs = arsc_r32(data + off + 4);
-        if (cs < 8 || off + cs > chunk_sz) break;
+        if (cs < 8 || cs > chunk_sz - off) break;
         if (ct == RES_STRING_POOL_TYPE && !ctx->string_pool_data) {
+            uint32_t sc = 0;
+            if (!arsc_pool_check(data + off, cs, &sc)) {
+                arsc_free(ctx);
+                return NULL;
+            }
             ctx->string_pool_offset = off;
             ctx->string_pool_data = data + off;
             ctx->string_pool_size = cs;
-            ctx->string_count = arsc_r32(data + off + 8);
+            ctx->string_count = sc;
             ctx->is_utf8 = (arsc_r32(data + off + 16) & (1 << 8)) != 0;
             ctx->string_offsets = (const uint32_t *)(data + off + chs);
-            ctx->patched = calloc(ctx->string_count, sizeof(int));
-            ctx->patched_strings = calloc(ctx->string_count, sizeof(char *));
-            ctx->string_cache = calloc(ctx->string_count, sizeof(char *));
+            ctx->patched = calloc(sc, sizeof(int));
+            ctx->patched_strings = calloc(sc, sizeof(char *));
+            ctx->string_cache = calloc(sc, sizeof(char *));
+            if (sc && (!ctx->patched || !ctx->patched_strings || !ctx->string_cache)) {
+                arsc_free(ctx);
+                return NULL;
+            }
         }
-        if (ct == RES_TABLE_PACKAGE_TYPE && ctx->package_count < MAX_PACKAGES) {
+        if (ct == RES_TABLE_PACKAGE_TYPE && ctx->package_count < MAX_PACKAGES &&
+            cs >= 268 && chs >= 268 && chs <= cs &&
+            arsc_package_chunks_ok(data, off, cs, chs)) {
             arsc_package *pkg = &ctx->packages[ctx->package_count++];
             memset(pkg, 0, sizeof(arsc_package));
             pkg->id = data[off + 8];
             pkg->pkg_off = off;
-            for (int i = 0; i < 128; i++) {
-                uint16_t c = arsc_r16(data + off + 12 + i*2);
+            int ni = 0;
+            for (; ni < 128; ni++) {
+                uint16_t c = arsc_r16(data + off + 12 + (size_t)ni * 2);
                 if (!c) break;
-                pkg->name[i] = (char)c;
+                pkg->name[ni] = (char)c;
             }
+            pkg->name[ni < 128 ? ni : 128] = '\0';
             if (!pkg->name[0]) snprintf(pkg->name, sizeof(pkg->name), "pkg_%02x", pkg->id);
-            pkg->type_pool_off = off + arsc_r32(data + off + 268);
-            pkg->key_pool_off = off + arsc_r32(data + off + 276);
-            pkg->type_pool = data + pkg->type_pool_off;
-            pkg->key_pool = data + pkg->key_pool_off;
+            /* typeStrings/lastPublicType/keyStrings/lastPublicKey live at
+             * +268..+283; only the 288-byte header has a typeIdOffset. */
+            if (cs >= 284) {
+                uint32_t toff = arsc_r32(data + off + 268);
+                uint32_t koff = arsc_r32(data + off + 276);
+                if (toff <= cs && arsc_pool_check(data + off + toff, cs - toff, NULL)) {
+                    pkg->type_pool_off = off + toff;
+                    pkg->type_pool = data + pkg->type_pool_off;
+                }
+                if (koff <= cs && arsc_pool_check(data + off + koff, cs - koff, NULL)) {
+                    pkg->key_pool_off = off + koff;
+                    pkg->key_pool = data + pkg->key_pool_off;
+                }
+            }
+            uint32_t pkg_end = off + cs;
             uint32_t poff = off + chs;
-            while (poff + 8 <= off + cs) {
+            while (pkg_end - poff >= 8) {
                 uint16_t pt = arsc_r16(data + poff);
                 uint32_t pcs = arsc_r32(data + poff + 4);
-                if (pcs < 8 || poff + pcs > off + cs) break;
+                if (pcs < 8 || pcs > pkg_end - poff) break;
                 /* one slot per type id (its first config chunk); the lookups walk every chunk */
                 int known = 0;
                 if (pt == RES_TABLE_TYPE_TYPE)
                     for (int k = 0; k < pkg->type_count; k++) if (pkg->types[k].id == data[poff + 8]) known = 1;
                 if (pt == RES_TABLE_TYPE_TYPE && !known && pkg->type_count < MAX_TYPES) {
                     uint8_t tid = data[poff + 8];
+                    uint16_t ths = arsc_r16(data + poff + 2);
+                    uint32_t ecount = arsc_r32(data + poff + 12);
+                    uint32_t estart = arsc_r32(data + poff + 16);
                     int ti = pkg->type_count++;
                     pkg->types[ti].id = tid;
                     const char *tn = arsc_sp_string(pkg->type_pool, tid - 1);
                     pkg->types[ti].name = tn ? strdup(tn) : NULL;
-                    pkg->types[ti].entry_count = arsc_r32(data + poff + 12);
-                    pkg->types[ti].entry_offsets = (const uint32_t*)(data + poff + arsc_r16(data + poff + 2));
-                    pkg->types[ti].entry_data = data + poff + arsc_r32(data + poff + 16);
+                    pkg->types[ti].entry_count = ecount;
+                    pkg->types[ti].entry_offsets = (const uint32_t *)(data + poff + ths);
+                    pkg->types[ti].entry_data = data + poff + estart;
                     pkg->types[ti].key_pool = pkg->key_pool;
                     
                     // Parse attr bag entries for type 0x01 (attr) — enum/flag definitions
                     if (tid == 1 && pkg->key_pool) {
-                        const uint32_t *eoffs = (const uint32_t*)(data + poff + arsc_r16(data + poff + 2));
-                        const uint8_t *eents = data + poff + arsc_r32(data + poff + 16);
-                        uint32_t ecount = arsc_r32(data + poff + 12);
-                        uint32_t entries_base = poff + arsc_r32(data + poff + 16);
+                        const uint8_t *entries = data + poff + estart;
+                        uint32_t avail = pcs - estart;
                         for (uint32_t ei = 0; ei < ecount && pkg->attr_entry_count < MAX_ATTR_ENTRIES; ei++) {
-                            if (eoffs[ei] == 0xFFFFFFFF) continue;
-                            const uint8_t *entry = eents + eoffs[ei];
+                            uint32_t eo = arsc_r32(data + poff + ths + (size_t)ei * 4);
+                            if (eo == 0xFFFFFFFF || (uint64_t)eo + 16u > avail) continue;
+                            const uint8_t *entry = entries + eo;
                             uint16_t eflags = arsc_r16(entry + 2);
                             if (!(eflags & 0x0001)) continue;
                             uint16_t esize = arsc_r16(entry);
                             uint32_t attr_res_id = ((uint32_t)pkg->id << 24) | ((uint32_t)tid << 16) | ei;
                             // ResTable_map_entry layout: ResTable_entry(8) + parent(4) + count(4) + map_entries
-                            if (esize < 16) continue;
+                            if (esize < 16 || (uint64_t)eo + esize > avail) continue;
                             uint32_t map_count = arsc_r32(entry + 12);
                             const uint8_t *map_start = entry + esize;
-                            uint32_t abs_map_off = entries_base + eoffs[ei] + esize;
-                            uint32_t map_avail = (poff + pcs) - abs_map_off;
-                            for (uint32_t mi = 0; mi < map_count && mi * 8 + 8 <= map_avail; mi++) {
+                            uint32_t map_avail = avail - (eo + esize);
+                            for (uint32_t mi = 0; mi < map_count && (uint64_t)mi * 8u + 8u <= map_avail; mi++) {
                                 if (pkg->attr_entry_count >= MAX_ATTR_ENTRIES) break;
-                                uint32_t map_name = arsc_r32(map_start + mi * 8);
-                                uint32_t map_value = arsc_r32(map_start + mi * 8 + 4);
+                                uint32_t map_name = arsc_r32(map_start + (size_t)mi * 8);
+                                uint32_t map_value = arsc_r32(map_start + (size_t)mi * 8 + 4);
                                 // Look up the key name for this resource ID
                                 const char *val_name = arsc_lookup_id(ctx, map_name);
                                 if (val_name) {
