@@ -31,6 +31,7 @@ static const ext_entry ext_table[] = {
     { "proc_kill",   execute_proc_kill   },
     { "term_exec",   execute_term_exec   },
     { "ftp_serve",   execute_ftp_serve   },
+    { "ftp_client",  execute_ftp_client  },
     { "apk_icon_list",    execute_apk_icon_list    },
     { "apk_icon_replace", execute_apk_icon_replace },
     { "hash_file",   execute_hash_file   },

@@ -37,6 +37,7 @@ file(GLOB EJ_CORE_SRC CONFIGURE_DEPENDS
     ${EJ_ROOT}/src/core/fileutil_rename.c
     ${EJ_ROOT}/src/core/fileutil_scan.c
     ${EJ_ROOT}/src/net/ftp_server*.c
+    ${EJ_ROOT}/src/net/ftp_client*.c
     ${EJ_ROOT}/src/android/axml/*.c
     ${EJ_ROOT}/src/android/arsc/*.c
     ${EJ_ROOT}/src/android/dex/*.c

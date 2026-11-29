@@ -58,6 +58,7 @@ char* execute_proc_info(cJSON* args);
 char* execute_proc_kill(cJSON* args);
 char* execute_term_exec(cJSON* args);
 char* execute_ftp_serve(cJSON* args);
+char* execute_ftp_client(cJSON* args);
 char* execute_apk_icon_list(cJSON* args);
 char* execute_apk_icon_replace(cJSON* args);
 char* execute_hash_file(cJSON* args);
