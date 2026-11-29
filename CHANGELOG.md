@@ -9,6 +9,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [New Released]
 
+## [0.17.0] - 2026-11-29
+
+### Added
+- Native ELF parser and analyzer (elf_info, elf_symbols, elf_needed, elf_strings) with Android ELF screen
+- Native APK signature verifier: ZIP integrity, v1 JAR digests, v2/v3/v3.1 RSA PKCS#1 + APK content digests, verify_apk tool and Android Verify screen
+- DEX analysis: dex_stats, dex_refs (callers/find/callees), semantic dex_diff, with a 12-class lifetime regression
+- ZIP tools: list/info/extract/create/test with zip-slip, symlink and bomb protections; deterministic aligned creation
+- CPU/RAM tracking: process RSS/peak/VM/CPU metrics, device /proc sysinfo, EJ_METRICS per-tool log, Android Diagnostics screen
+- Arena allocator, zero-copy mmap helper, unified resource-aware test runner, fuzz harnesses and CPU/RSS budget benchmark
+
+### Fixed
+- Critical inflate stack OOB writes (over-subscribed Huffman trees, negative code lengths), ZIP/CPU bombs, local-vs-central header mismatches and lying entry sizes
+- AXML/ARSC out-of-bounds reads in string pools, package headers, chunk payloads and the model loader
+- DEX parser NULL/OOB/ULEB crashes; smali malformed-catch crashes, 100k-deep annotation overflow, undefined labels and compact-array member loss
+- dex_refs use-after-free on the borrowed DEX image; CLI exit codes now honor numeric status, numeric rc and non-empty error
+
+### Changed
+- Tool dispatch split into core and extension registries with appended schemas; 15 new tool entries
+- Android Gradle wrapper, NDK/CMake build, and CMake CONFIGURE_DEPENDS for new JNI/core files
+
+
 ## [0.16.0] - 2026-11-16
 
 ### Added
