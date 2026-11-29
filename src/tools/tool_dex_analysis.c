@@ -99,9 +99,12 @@ char *execute_dex_refs(cJSON *args) {
     const char *keys[] = { "path", "apk" };
     if (resolve(args, keys, 2, "entry", &in))
         return jerr("cannot read DEX (path or apk+entry)");
+    /* dex_refs borrows in.p: keep it alive until after every query/JSON call. */
     dex_refs *r = dex_refs_open(in.p, in.n);
-    free(in.p);
-    if (!r) return jerr("invalid or unsupported DEX");
+    if (!r) {
+        free(in.p);
+        return jerr("invalid or unsupported DEX");
+    }
 
     const char *method = arg_str(args, "method", NULL);
     const char *find = arg_str(args, "find", NULL);
@@ -110,7 +113,11 @@ char *execute_dex_refs(cJSON *args) {
     int limit = arg_int(args, "limit", 100);
     char *js = NULL;
     cJSON *res = cJSON_CreateObject();
-    if (!res) { dex_refs_close(r); return jerr("out of memory"); }
+    if (!res) {
+        dex_refs_close(r);
+        free(in.p);
+        return jerr("out of memory");
+    }
     const char *field = NULL;
     if (method) {
         uint32_t count = 0;
@@ -128,9 +135,10 @@ char *execute_dex_refs(cJSON *args) {
         js = dex_refs_callees_json(r, cls, limit);
         field = "methods";
     }
-    if (!res || !field) {
+    if (!field) {
         cJSON_Delete(res);
         dex_refs_close(r);
+        free(in.p);
         return jerr("need method=, find= or class= plus path/apk");
     }
     cJSON *arr = js ? cJSON_Parse(js) : NULL;
@@ -140,6 +148,7 @@ char *execute_dex_refs(cJSON *args) {
     char *out = cJSON_PrintUnformatted(res);
     cJSON_Delete(res);
     dex_refs_close(r);
+    free(in.p);
     return out ? out : jerr("out of memory");
 }
 
