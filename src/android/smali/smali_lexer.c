@@ -87,9 +87,7 @@ char *smali_next_token(char **p) {
     }
     if (*start == '{') {
         char *end = start;
-        int has_colon = 0;
         while (*end && *end != '}') {
-            if (*end == ':') has_colon = 1;
             end++;
         }
         if (*end == '}') {
@@ -106,7 +104,11 @@ char *smali_next_token(char **p) {
     if (*end == ':') {
         end++;
     }
-    while (*end && *end != ' ' && *end != '\t' && *end != ',' && *end != '\r' && *end != '\n' && *end != '#') {
+    /* '}' is a delimiter so compact braced lists such as "{0x1,0x2}" and
+     * "{v0,v1}" stop at the closing brace instead of swallowing the rest of
+     * the file.  Braced register/range blocks are handled above and still
+     * come back as one token. */
+    while (*end && *end != ' ' && *end != '\t' && *end != ',' && *end != '\r' && *end != '\n' && *end != '#' && *end != '}') {
         end++;
     }
     size_t len = end - start;

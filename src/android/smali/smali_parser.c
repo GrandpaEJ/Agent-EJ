@@ -3,6 +3,7 @@
 #include "smali_pool.h"
 #include "smali_error.h"
 #include "smali_annot.h"
+#include "smali_labelcheck.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -512,6 +513,11 @@ int parse_smali_file_content(smali_ctx_def_t *ctx, const char *text) {
                         p = smali_eol(end);
                         if (!p) p = end + strlen(end);
                         smali_line_sync(&lc, p);
+                    } else if (smali_validate_method_labels(method) != 0) {
+                        /* Second pass: unresolved branches/switch/catch labels
+                         * are a hard error even when the method has no code
+                         * and the encoder would not visit it. */
+                        failed = 1;
                     }
                 }
                 free(name_sig);

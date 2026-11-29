@@ -4,6 +4,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+#define SMALI_ANNOT_MAX_DEPTH 128
+
 int smali_field_ref_valid(const char *ref) {
     if (!ref || ref[0] != 'L') return 0;
     const char *arrow = strstr(ref, "->");
@@ -13,7 +15,16 @@ int smali_field_ref_valid(const char *ref) {
     return colon[1] != '\0';                    /* the type must not be empty */
 }
 
-int smali_parse_annot_value(char **p, smali_annotation_elem_t *el, uint32_t line) {
+/* Recursive worker: `depth` counts the container levels entered so far, so a
+ * hostile file cannot overflow the C stack with 100k nested arrays or
+ * sub-annotations.  The public entry point below starts at depth 0. */
+static int parse_annot_value_depth(char **p, smali_annotation_elem_t *el,
+                                   uint32_t line, unsigned depth) {
+    if (depth > SMALI_ANNOT_MAX_DEPTH) {
+        smali_fail_at(line, "annotation/encoded-value nesting exceeds %d levels",
+                      SMALI_ANNOT_MAX_DEPTH);
+        return -1;
+    }
     while (**p == ' ' || **p == '\t') (*p)++;
     if (**p == '"') {
         el->value_type = VALUE_TYPE_STRING;
@@ -23,17 +34,19 @@ int smali_parse_annot_value(char **p, smali_annotation_elem_t *el, uint32_t line
     }
     if (**p == '{') {
         (*p)++;
+        int closed = 0;
         el->value_type = VALUE_TYPE_ARRAY;
         el->array_count = 0;
         el->arr_head = NULL;
         el->arr_tail = NULL;
         while (**p) {
             while (**p == ' ' || **p == '\t' || **p == '\r' || **p == '\n' || **p == ',') (*p)++;
-            if (**p == '}' || **p == 0) { if (**p == '}') (*p)++; break; }
+            if (**p == '}') { (*p)++; closed = 1; break; }
+            if (**p == 0) break;
             if (**p == '#') { char *nl = smali_eol(*p); *p = nl ? nl + 1 : *p + strlen(*p); continue; }
             smali_annot_val_t *node = calloc(1, sizeof(smali_annot_val_t));
             if (!node) return -1;
-            if (smali_parse_annot_value(p, &node->elem, line) != 0) {
+            if (parse_annot_value_depth(p, &node->elem, line, depth + 1) != 0) {
                 smali_annot_elem_free(&node->elem);
                 free(node);
                 return -1;
@@ -43,6 +56,10 @@ int smali_parse_annot_value(char **p, smali_annotation_elem_t *el, uint32_t line
             else el->arr_head = node;
             el->arr_tail = node;
             el->array_count++;
+        }
+        if (!closed) {
+            smali_fail_at(line, "unterminated array initializer (missing '}')");
+            return -1;
         }
         return 0;
     }
@@ -110,6 +127,10 @@ int smali_parse_annot_value(char **p, smali_annotation_elem_t *el, uint32_t line
         free(tok);
         el->value_type = VALUE_TYPE_ANNOT;
         el->annot_type = smali_next_token(p);
+        if (!el->annot_type) {
+            smali_fail_at(line, "malformed .subannotation (expected a type)");
+            return -1;
+        }
         int sub_cap = 16;
         el->sub_elems = calloc(sub_cap, sizeof(smali_annotation_elem_t));
         el->annot_elem_count = 0;
@@ -130,7 +151,7 @@ int smali_parse_annot_value(char **p, smali_annotation_elem_t *el, uint32_t line
                 smali_annotation_elem_t *se = &el->sub_elems[el->annot_elem_count];
                 memset(se, 0, sizeof(*se));
                 se->name = et;
-                if (smali_parse_annot_value(p, se, line) != 0) {
+                if (parse_annot_value_depth(p, se, line, depth + 1) != 0) {
                     smali_annot_elem_free(se);
                     return -1;
                 }
@@ -151,6 +172,10 @@ int smali_parse_annot_value(char **p, smali_annotation_elem_t *el, uint32_t line
     }
     free(tok);
     return 0;
+}
+
+int smali_parse_annot_value(char **p, smali_annotation_elem_t *el, uint32_t line) {
+    return parse_annot_value_depth(p, el, line, 0);
 }
 
 int smali_parse_annot_block(char **p, smali_annotation_t *ann, uint32_t line) {

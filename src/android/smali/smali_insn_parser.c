@@ -4,6 +4,7 @@
 #include "smali_error.h"
 #include "smali_annot.h"
 #include "smali_params.h"
+#include "smali_catch_parse.h"
 #include <string.h>
 #include <stdlib.h>
 #include <stdio.h>
@@ -341,39 +342,18 @@ int smali_parse_method_body(smali_ctx_def_t *ctx, smali_method_def_t *m, char **
             free(tok);
             continue;
         } else if (strcmp(tok, ".catch") == 0 || strcmp(tok, ".catchall") == 0) {
+            int is_catchall = strcmp(tok, ".catchall") == 0;
+            smali_catch_t ctch;
+            free(tok);
+            if (smali_parse_catch(&start, lc.line, is_catchall, &ctch) != 0)
+                return -1;
             if (m->catches_count >= m->catches_cap) {
                 m->catches_cap = m->catches_cap ? m->catches_cap * 2 : 4;
                 m->catches = realloc(m->catches, m->catches_cap * sizeof(smali_catch_t));
             }
-            smali_catch_t *ctch = &m->catches[m->catches_count++];
-            memset(ctch, 0, sizeof(smali_catch_t));
-            int is_catchall = (strcmp(tok, ".catchall") == 0);
-            if (!is_catchall) {
-                ctch->type = smali_next_token(&start);
-            }
-            char *range_tok = smali_next_token(&start);
-            if (range_tok) {
-                char *dots = strstr(range_tok, "..");
-                if (dots) {
-                    *dots = '\0';
-                    char *start_lbl = range_tok;
-                    if (start_lbl[0] == '{') start_lbl++;
-                    while (*start_lbl == ' ' || *start_lbl == '\t') start_lbl++;
-                    char *end_lbl = dots + 2;
-                    while (*end_lbl == ' ' || *end_lbl == '\t') end_lbl++;
-                    char *brace = strchr(end_lbl, '}');
-                    if (brace) *brace = '\0';
-                    size_t sl = strlen(start_lbl);
-                    while (sl > 0 && (start_lbl[sl-1] == ' ' || start_lbl[sl-1] == '\t')) { start_lbl[sl-1] = '\0'; sl--; }
-                    size_t el = strlen(end_lbl);
-                    while (el > 0 && (end_lbl[el-1] == ' ' || end_lbl[el-1] == '\t')) { end_lbl[el-1] = '\0'; el--; }
-
-                    ctch->start_label = strdup(start_lbl);
-                    ctch->end_label = strdup(end_lbl);
-                }
-                free(range_tok);
-            }
-            ctch->handler_label = smali_next_token(&start);
+            m->catches[m->catches_count++] = ctch;
+            start = line_end;
+            continue;
         } else if (tok[0] == ':') {
             if (m->labels_count >= m->labels_cap) {
                 m->labels_cap = m->labels_cap ? m->labels_cap * 2 : 8;
