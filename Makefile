@@ -11,7 +11,7 @@ LDFLAGS = $(LTO)
 # object that includes it (stale layouts otherwise link and crash at runtime).
 DEPFLAGS = -MMD -MP
 
-SRC_DIRS = src src/core src/net src/tools src/formats src/formats/zip src/android src/android/smali src/android/adb src/android/axml src/android/dex src/android/apk src/android/arsc src/android/sigkill src/crypto
+SRC_DIRS = src src/core src/net src/tools src/formats src/formats/zip src/formats/elf src/android src/android/smali src/android/adb src/android/axml src/android/dex src/android/apk src/android/arsc src/android/sigkill src/crypto
 VENDOR_DIR = vendor
 OBJ_DIR = obj
 
@@ -60,6 +60,11 @@ release: $(TARGET)
 clean:
 	rm -rf $(OBJ_DIR) $(TARGET) agent-ej-nano agent-ej-pico
 
+# Unified resource-aware test suite (tests/run_all.sh). Use `make test` after
+# a clean build; pass FILTER=... or FAST=1 to narrow the run.
+test: $(TARGET)
+	./tests/run_all.sh $(if $(FILTER),--filter '$(FILTER)') $(if $(FAST),--fast)
+
 -include $(OBJS:.o=.d) $(CJSON_OBJS:.o=.d) $(LINENOISE_OBJS:.o=.d)
 
-.PHONY: all clean nano pico
+.PHONY: all clean nano pico release test

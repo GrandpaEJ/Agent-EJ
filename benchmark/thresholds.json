@@ -1,0 +1,31 @@
+{
+  "_comment": "Machine-relative budgets for benchmark/metrics_native.py. Values are calibrated on the release build and machine documented in benchmark/README.md: RSS ceilings come from AGENTS.md section 4 (sysinfo < 8 MiB, ELF < 64 MiB, ZIP < 128 MiB, APK verify/analyze < 256 MiB); wall/CPU is roughly 5-100x the measured median to absorb scheduler noise while still catching a tool that starts taking seconds. Override with --thresholds on faster/slower machines. Cases absent here are measured but unbudgeted.",
+  "cases": {
+    "default": {},
+    "sysinfo": {"max_wall_ms": 250, "max_cpu_ms": 100, "max_rss_kb": 8192},
+    "elf_info": {"max_wall_ms": 500, "max_cpu_ms": 250, "max_rss_kb": 65536},
+    "elf_symbols": {"max_wall_ms": 500, "max_cpu_ms": 250, "max_rss_kb": 65536},
+    "elf_strings": {"max_wall_ms": 500, "max_cpu_ms": 250, "max_rss_kb": 65536},
+    "verify_apk": {"max_wall_ms": 3000, "max_cpu_ms": 3000, "max_rss_kb": 262144},
+    "arsc_info": {"max_wall_ms": 500, "max_cpu_ms": 300, "max_rss_kb": 131072},
+    "analyze_apk": {"max_wall_ms": 3000, "max_cpu_ms": 3000, "max_rss_kb": 262144},
+
+    "zip_create_quick": {"max_wall_ms": 1000, "max_cpu_ms": 500, "max_rss_kb": 131072},
+    "zip_list_quick": {"max_wall_ms": 500, "max_cpu_ms": 300, "max_rss_kb": 131072},
+    "zip_test_quick": {"max_wall_ms": 1000, "max_cpu_ms": 500, "max_rss_kb": 131072},
+    "zip_extract_quick": {"max_wall_ms": 1000, "max_cpu_ms": 500, "max_rss_kb": 131072},
+    "smali_assemble_quick": {"max_wall_ms": 1000, "max_cpu_ms": 500, "max_rss_kb": 65536},
+    "dex_stats_quick": {"max_wall_ms": 500, "max_cpu_ms": 250, "max_rss_kb": 65536},
+    "dex_refs_find_quick": {"max_wall_ms": 500, "max_cpu_ms": 250, "max_rss_kb": 65536},
+    "dex_diff_quick": {"max_wall_ms": 500, "max_cpu_ms": 250, "max_rss_kb": 65536},
+
+    "zip_create_full": {"max_wall_ms": 2000, "max_cpu_ms": 1500, "max_rss_kb": 131072},
+    "zip_list_full": {"max_wall_ms": 1000, "max_cpu_ms": 500, "max_rss_kb": 131072},
+    "zip_test_full": {"max_wall_ms": 2000, "max_cpu_ms": 1500, "max_rss_kb": 131072},
+    "zip_extract_full": {"max_wall_ms": 2000, "max_cpu_ms": 1500, "max_rss_kb": 131072},
+    "smali_assemble_full": {"max_wall_ms": 2000, "max_cpu_ms": 1500, "max_rss_kb": 131072},
+    "dex_stats_full": {"max_wall_ms": 1000, "max_cpu_ms": 500, "max_rss_kb": 131072},
+    "dex_refs_find_full": {"max_wall_ms": 1000, "max_cpu_ms": 500, "max_rss_kb": 131072},
+    "dex_diff_full": {"max_wall_ms": 1000, "max_cpu_ms": 500, "max_rss_kb": 131072}
+  }
+}

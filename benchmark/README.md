@@ -106,3 +106,127 @@ make clean && make release && ls -lh agent-ej
 ```
 
 No numbers in this file are projected, rounded up for effect, or taken from a prior binary — rerun the commands above against the current `agent-ej` build and the current `main` branch to check them yourself.
+
+---
+
+## 6. Native CPU/RAM Guardrail (`metrics_native.py`)
+
+Sections 1–5 are historical, hand-run measurements. This section is the
+repeatable guardrail: it forks + execs the current `agent-ej`, measures each
+native operation in isolation, enforces per-case budgets, and cross-checks
+the binary's own `EJ_METRICS` counters. It uses **Python 3 stdlib only** and
+never builds anything.
+
+### Methodology
+
+- For each case: capture `agent-ej.log` size, fork + exec (via `setsid`),
+  redirect stdout/stderr to temp files, and `wait4(2)` for `ru_utime`,
+  `ru_stime` and `ru_maxrss`. Wall time is `time.monotonic_ns()` around the
+  whole child.
+- Linux carries a parent's pre-exec RSS high-water mark into `ru_maxrss`, so
+  a direct Python fork adds ~5–13 MiB to every child. When GNU `time` or
+  `busybox time` is available, the binary is launched through it and the
+  target's own `%M` (KiB) is used for the budget; the raw `wait4` value is
+  still recorded as `rss_wait4_kb`. The launcher itself adds a ~1–2 MiB
+  floor to small tools; large tools are unaffected. If no launcher exists,
+  `wait4` is the fallback and a warning is printed.
+- `EJ_METRICS=1` is set for every measured run. Only the bytes appended to
+  `agent-ej.log` since the pre-run size are read (the log is never
+  truncated). The last matching `tool_metrics` line is compared with the
+  external numbers: `wall_ms`/`cpu_ms`/`rss_kb` vs `peak_rss_kb`. Deltas are
+  reported; a case only fails on absurd divergence (external RSS >
+  2× internal peak + 8 MiB, or wall difference > 2 s).
+- Fixtures are generated deterministically in `/tmp/opencode`: mixed
+  text/binary ZIP trees (quick 20 files/1 MiB, full 500 files/20 MiB) and
+  Smali classes (quick 1, full 200) with unique class, method and
+  `const-string` names. No Java, baksmali or smali.jar is required.
+- `--repeat N` runs each case N times: **max** RSS, **median** wall and CPU.
+  Fixtures and temp files are removed on exit.
+
+### Usage
+
+```bash
+# Quick guardrail (default; ~1–2 s on the machine below)
+python3 benchmark/metrics_native.py --suite quick --json /tmp/opencode/metrics.json
+
+# Both quick and full variants, three repetitions per case
+python3 benchmark/metrics_native.py --suite all --repeat 3 --verbose
+
+# Custom binary, thresholds or report path
+python3 benchmark/metrics_native.py --binary ./agent-ej \
+  --thresholds benchmark/thresholds.json --suite full \
+  --json /tmp/opencode/full.json
+```
+
+Human output is `case | rc | wall_ms | cpu_ms | rss_kb | budget | result`;
+`--json` writes git commit, binary size, ncpu, `MemTotal`, per-case runs,
+internal counters and deltas. The default JSON path is
+`benchmark/last-run.json`; the examples above keep the tree clean by writing
+to `/tmp/opencode`. Exit status is non-zero for any failed budget, non-zero
+tool exit, invalid JSON, tool-reported error, timeout or divergence.
+
+### Measured baseline (release build, this machine)
+
+`./agent-ej` = 483,552 bytes, commit `8516a21`, 16 CPUs,
+`MemTotal` 32,218,664 kB, Linux 6.12.118, x86_64. Values below are one
+representative sample of 3 runs per case (median wall/CPU, max RSS); reruns
+vary by a few ms. `verify_apk` / `analyze_apk` / `arsc_info` use
+`android/app/build/outputs/apk/debug/app-debug.apk` (12.7 MB) when it
+exists; otherwise those cases are skipped.
+
+| case | wall_ms | cpu_ms | rss_kb | budget (wall/cpu/rss) |
+|---|---:|---:|---:|---|
+| `sysinfo` | 3.6 | 2.6 | 2020 | 250/100/8192 |
+| `elf_info` | 3.7 | 3.0 | 2084 | 500/250/65536 |
+| `elf_symbols` | 3.7 | 2.5 | 2160 | 500/250/65536 |
+| `elf_strings` | 5.7 | 4.7 | 3576 | 500/250/65536 |
+| `zip_create_quick` | 3.6 | 2.5 | 2036 | 1000/500/131072 |
+| `zip_list_quick` | 2.5 | 2.2 | 1956 | 500/300/131072 |
+| `zip_test_quick` | 3.6 | 2.7 | 2380 | 1000/500/131072 |
+| `zip_extract_quick` | 4.7 | 3.4 | 2400 | 1000/500/131072 |
+| `smali_assemble_quick` | 3.6 | 2.6 | 2280 | 1000/500/65536 |
+| `dex_stats_quick` | 2.5 | 2.2 | 2188 | 500/250/65536 |
+| `dex_refs_find_quick` | 2.5 | 2.2 | 2032 | 500/250/65536 |
+| `dex_diff_quick` | 3.6 | 2.4 | 2104 | 500/250/65536 |
+| `zip_create_full` | 6.9 | 6.5 | 2180 | 2000/1500/131072 |
+| `zip_list_full` | 4.7 | 3.5 | 2352 | 1000/500/131072 |
+| `zip_test_full` | 5.7 | 5.2 | 2368 | 2000/1500/131072 |
+| `zip_extract_full` | 22.6 | 21.7 | 2364 | 2000/1500/131072 |
+| `smali_assemble_full` | 11.1 | 9.6 | 4420 | 2000/1500/131072 |
+| `dex_stats_full` | 3.6 | 2.5 | 2128 | 1000/500/131072 |
+| `dex_refs_find_full` | 3.6 | 2.7 | 2104 | 1000/500/131072 |
+| `dex_diff_full` | 4.6 | 3.3 | 2284 | 1000/500/131072 |
+| `verify_apk` | 611.1 | 610.4 | 27264 | 3000/3000/262144 |
+| `arsc_info` | 11.3 | 10.2 | 14352 | 500/300/131072 |
+| `analyze_apk` | 406.7 | 405.6 | 46044 | 3000/3000/262144 |
+
+All 23 cases pass. The consistent ~2 MiB floor on trivial cases is the
+measurement launcher's own pre-fork RSS, not the binary allocating 2 MiB;
+the 20 MiB ZIP and 200-class Smali cases stay under 5 MiB. The two APK
+operations dominate: `verify_apk` (~0.6 s, 27 MB) and `analyze_apk`
+(~0.4 s, 46 MB), both well inside their 256 MiB cap. No operation exceeded
+its budget in this baseline; the earlier direct-`wait4` run showed the
+13.6 MiB harness artifact on every trivial case, which is why the launcher
+path is the default and the raw value is kept in the JSON for comparison.
+
+### Thresholds
+
+`benchmark/thresholds.json` contains per-case `max_wall_ms`, `max_cpu_ms`
+and `max_rss_kb` under a `"cases"` object; a `"default"` object is merged
+into every case, and cases without an entry are measured but unbudgeted.
+The ceilings are **machine-relative**: they were calibrated on the machine
+above and are deliberately looser than the medians (≈5–100× wall/CPU) so a
+loaded CI box does not flake, while RSS caps still catch a real leak. Pass
+`--thresholds PATH` to override them. The RSS ceilings follow `AGENTS.md`
+§4: sysinfo 8 MiB, ELF 64 MiB, ZIP 128 MiB, APK verify/analyze 256 MiB.
+Do not raise a ceiling to make a failing run green without recording the
+regression and the new measured baseline here.
+
+### Regression test
+
+`tests/test_rss_budget.sh` runs the quick suite under a 90 s bound, checks
+that the JSON contains every expected case and that all results are
+`"pass"`, then runs the same suite with a temporary
+`{"sysinfo":{"max_rss_kb":1}}` threshold and requires a non-zero exit. It is
+discovered automatically by `tests/run_all.sh` and skips (exit 77) when
+`agent-ej` or `python3` is missing. On this machine it completes in ~3 s.
