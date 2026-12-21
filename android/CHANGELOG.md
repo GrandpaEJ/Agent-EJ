@@ -7,6 +7,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [New Released]
 
+## [0.10.0] - 2026-12-21
+
+### Added
+- MT-style clean UI (compact drawer, single-pane default, no platform media/PDF viewers); shared libejcore source list; native tools roadmap
+
+
 ## [0.9.0] - 2026-11-29
 
 ### Added
