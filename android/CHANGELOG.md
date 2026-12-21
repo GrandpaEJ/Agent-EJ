@@ -7,6 +7,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [New Released]
 
+## [0.12.0] - 2026-12-21
+
+### Added
+- Extract APK action in App manager and polished Extract APK UI
+
+
 ## [0.11.0] - 2026-12-21
 
 ### Added
