@@ -35,7 +35,9 @@ data class AppEntry(
     val size: Long,
     val installTime: Long,
     val updateTime: Long,
-    val enabled: Boolean
+    val enabled: Boolean,
+    /** Number of split APKs (0 when the app is a single APK). */
+    val splits: Int = 0
 )
 
 data class PermissionRow(val name: String, val granted: Boolean, val runtime: Boolean)
@@ -99,7 +101,8 @@ fun loadInstalledApps(context: Context): List<AppEntry> {
             size = apkSize(ai),
             installTime = pi.firstInstallTime,
             updateTime = pi.lastUpdateTime,
-            enabled = ai.enabled
+            enabled = ai.enabled,
+            splits = ai.splitSourceDirs?.size ?: 0
         )
     }
 }

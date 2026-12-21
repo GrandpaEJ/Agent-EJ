@@ -6,12 +6,14 @@ import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -22,7 +24,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -30,6 +34,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
@@ -37,6 +42,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -105,19 +111,23 @@ import org.agentej.android.setComponentEnabled
 import org.agentej.android.shareApk
 import java.util.Locale
 
-private const val FILTER_ALL = 0
-private const val FILTER_USER = 1
-private const val FILTER_SYSTEM = 2
+private const val TAB_USER = 0
+private const val TAB_SYSTEM = 1
+private const val FLT_ALL = 0
+private const val FLT_FROZEN = 1
+private const val FLT_NOT_FROZEN = 2
+private const val FLT_DISABLED = 3
+private const val FLT_SPLIT = 4
 private const val TAB_INFO = 0
 private const val TAB_PERMISSIONS = 1
 private const val TAB_COMPONENTS = 2
 private const val COMPONENT_ROWS = 60
 private const val PERMISSION_ROWS = 150
-private val FILTERS = listOf("All", "User", "System")
-private val SORTS = listOf("Label (A-Z)", "Size (largest)", "Installed (newest)")
+private val FILTERS = listOf("ALL", "Frozen", "Not frozen", "Disabled", "Split APK")
+private val SORTS = listOf("By name", "By size", "By update time")
 private class ComponentRef(val kind: String, val row: ComponentRow)
 
-/** Installed apps with search/filter/sort, APK backup and per-package detail. */
+/** MT-style App Management: User/System tabs, filters, app cards and per-package detail. */
 @Composable
 fun AppManagerScreen(onBack: () -> Unit) {
     val context = LocalContext.current
@@ -131,9 +141,12 @@ fun AppManagerScreen(onBack: () -> Unit) {
     var rootProbe by remember { mutableIntStateOf(0) }
     var root by remember { mutableStateOf<RootStatus?>(null) }
     var query by rememberSaveable { mutableStateOf("") }
-    var filter by rememberSaveable { mutableIntStateOf(FILTER_ALL) }
-    var sort by rememberSaveable { mutableIntStateOf(0) }
+    var searchOpen by rememberSaveable { mutableStateOf(false) }
+    var tab by rememberSaveable { mutableIntStateOf(TAB_USER) }
+    var filter by rememberSaveable { mutableIntStateOf(FLT_ALL) }
+    var sort by rememberSaveable { mutableIntStateOf(2) }
     var selected by rememberSaveable { mutableStateOf<String?>(null) }
+    var extracting by remember { mutableStateOf<String?>(null) }
     var pendingUninstall by remember { mutableStateOf<String?>(null) }
 
     val uninstaller = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -158,17 +171,37 @@ fun AppManagerScreen(onBack: () -> Unit) {
         }
     }
 
+    fun quickExtract(app: AppEntry) {
+        if (extracting != null) return
+        extracting = app.packageName
+        scope.launch {
+            val r = withContext(Dispatchers.IO) {
+                extractApp(context, app.packageName, defaultBackupDir(app.packageName), root?.available == true)
+            }
+            extracting = null
+            notify(if (r.ok) "${app.label}: ${r.message}" else "Extract failed — ${r.message}")
+        }
+    }
+
     BackHandler(enabled = selected != null) { selected = null }
-    val shown = remember(apps, query, filter, sort) {
+    val userCount = apps.count { !it.system }
+    val systemCount = apps.count { it.system }
+    val shown = remember(apps, query, tab, filter, sort) {
         val needle = query.trim().lowercase(Locale.US)
         val matching = apps.filter { app ->
-            (filter == FILTER_ALL || (filter == FILTER_USER && !app.system) || (filter == FILTER_SYSTEM && app.system)) &&
+            (if (tab == TAB_USER) !app.system else app.system) &&
+                when (filter) {
+                    FLT_FROZEN, FLT_DISABLED -> !app.enabled
+                    FLT_NOT_FROZEN -> app.enabled
+                    FLT_SPLIT -> app.splits > 0
+                    else -> true
+                } &&
                 (needle.isEmpty() || app.label.lowercase(Locale.US).contains(needle) ||
                     app.packageName.lowercase(Locale.US).contains(needle))
         }
         when (sort) {
             1 -> matching.sortedWith(compareByDescending<AppEntry> { it.size }.thenBy { it.label.lowercase(Locale.US) })
-            2 -> matching.sortedWith(compareByDescending<AppEntry> { it.installTime }.thenBy { it.label.lowercase(Locale.US) })
+            2 -> matching.sortedWith(compareByDescending<AppEntry> { it.updateTime }.thenBy { it.label.lowercase(Locale.US) })
             else -> matching.sortedBy { it.label.lowercase(Locale.US) }
         }
     }
@@ -179,35 +212,64 @@ fun AppManagerScreen(onBack: () -> Unit) {
             Column(Modifier.fillMaxSize()) {
                 val rootText = root?.let { if (it.available) "root" else "no root" } ?: "checking root"
                 EjTopBar(
-                    title = "Apps",
+                    title = "App Management",
                     subtitle = if (apps.isEmpty() && loading) "Reading installed apps…" else
-                        "${apps.size} apps · ${apps.count { !it.system }} user · $rootText",
+                        "$userCount user · $systemCount system · $rootText",
                     leading = { IconBtn(Icons.AutoMirrored.Filled.ArrowBack, "Back", onClick = onBack) }
                 ) {
+                    IconBtn(Icons.Default.Search, "Search apps") {
+                        searchOpen = !searchOpen
+                        if (!searchOpen) query = ""
+                    }
                     RootBadge(root) { rootProbe++ }
                     IconBtn(Icons.Default.Refresh, "Reload apps", enabled = !loading) { reload++; rootProbe++ }
                 }
+                TabRow(selectedTabIndex = tab, containerColor = MaterialTheme.colorScheme.surface) {
+                    listOf("USER APP ($userCount)", "SYSTEM APP ($systemCount)").forEachIndexed { i, label ->
+                        Tab(
+                            selected = tab == i, onClick = { tab = i },
+                            text = { Text(label, fontSize = 12.sp,
+                                fontWeight = if (tab == i) FontWeight.SemiBold else FontWeight.Normal) }
+                        )
+                    }
+                }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
-                SearchField(query) { query = it }
-                Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    FILTERS.forEachIndexed { i, label ->
-                        FilterChip(selected = filter == i, onClick = { filter = i },
-                            label = { Text(label, fontSize = 12.sp) }, modifier = Modifier.padding(end = 6.dp))
+                if (searchOpen || query.isNotEmpty()) SearchField(query) { query = it }
+                SortLine(tab = tab, sort = sort, query = query, onSort = { sort = it })
+                LazyRow(
+                    Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    itemsIndexed(FILTERS) { i, label ->
+                        FilterChip(
+                            selected = filter == i, onClick = { filter = i },
+                            label = { Text(label, fontSize = 12.sp) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                selectedLabelColor = MaterialTheme.colorScheme.onPrimary
+                            )
+                        )
                     }
-                    Spacer(Modifier.weight(1f))
-                    SortMenu(sort) { sort = it }
                 }
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     when {
                         apps.isEmpty() && error != null -> EmptyState("Can't read installed apps", error.orEmpty())
                         apps.isEmpty() && !loading -> EmptyState("No apps", "PackageManager returned no installed packages.")
-                        shown.isEmpty() -> EmptyState("No matching apps", "Change the search text or the user/system filter.")
-                        else -> LazyColumn(Modifier.fillMaxSize()) {
+                        shown.isEmpty() -> EmptyState("No matching apps", "Change the search, filter or tab.")
+                        else -> LazyColumn(
+                            Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 16.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
                             items(shown, key = { it.packageName }) { app ->
-                                AppRow(app) { selected = app.packageName }
-                                HorizontalDivider(Modifier.padding(start = 64.dp),
-                                    color = MaterialTheme.colorScheme.outlineVariant)
+                                AppCard(
+                                    app = app,
+                                    extracting = extracting == app.packageName,
+                                    enabled = extracting == null,
+                                    onOpen = { selected = app.packageName },
+                                    onExtract = { quickExtract(app) }
+                                )
                             }
                         }
                     }
@@ -263,44 +325,84 @@ private fun SearchField(query: String, onChange: (String) -> Unit) {
     )
 }
 
+/** MT's "User App · By update time ▾" line: taps open the sort menu. */
 @Composable
-private fun SortMenu(sort: Int, onPick: (Int) -> Unit) {
+private fun SortLine(tab: Int, sort: Int, query: String, onSort: (Int) -> Unit) {
     var open by remember { mutableStateOf(false) }
-    Box {
-        IconBtn(EjIcons.Sort, "Sort apps") { open = true }
-        DropdownMenu(open, onDismissRequest = { open = false }) {
-            SORTS.forEachIndexed { i, label ->
-                DropdownMenuItem(
-                    text = { Text(label) },
-                    leadingIcon = { Icon(Icons.Default.Check, null,
-                        tint = if (sort == i) MaterialTheme.colorScheme.primary else Color.Transparent) },
-                    onClick = { onPick(i); open = false }
+    Row(
+        Modifier.fillMaxWidth().padding(start = 14.dp, end = 8.dp, top = 4.dp, bottom = 2.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box {
+            Row(
+                Modifier.clip(RoundedCornerShape(6.dp)).clickable { open = true }
+                    .padding(horizontal = 2.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    (if (tab == TAB_USER) "User App" else "System App") + " · " + SORTS[sort],
+                    fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                Icon(Icons.Default.KeyboardArrowDown, null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
+            }
+            DropdownMenu(open, onDismissRequest = { open = false }) {
+                SORTS.forEachIndexed { i, label ->
+                    DropdownMenuItem(
+                        text = { Text(label) },
+                        leadingIcon = { Icon(Icons.Default.Check, null,
+                            tint = if (sort == i) MaterialTheme.colorScheme.primary else Color.Transparent) },
+                        onClick = { onSort(i); open = false }
+                    )
+                }
             }
         }
+        Spacer(Modifier.weight(1f))
+        if (query.isNotEmpty()) Text(
+            "${query.trim().length} chars in search", fontSize = 10.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
     }
 }
 
+/** MT app card: 48 dp icon, name, version + size, package, and a round Extract button. */
 @Composable
-private fun AppRow(app: AppEntry, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically) {
-        AppIcon(app.packageName, app.label, 40.dp)
-        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(app.label, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f))
-                Badge(if (app.system) "SYSTEM" else "USER",
-                    if (app.system) Ej.colors.warning else MaterialTheme.colorScheme.primary)
+private fun AppCard(app: AppEntry, extracting: Boolean, enabled: Boolean, onOpen: () -> Unit, onExtract: () -> Unit) {
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = RoundedCornerShape(12.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier.fillMaxWidth().clickable(enabled = enabled, onClick = onOpen)
+    ) {
+        Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            AppIcon(app.packageName, app.label, 48.dp)
+            Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                Text(app.label, fontSize = 15.5.sp, fontWeight = FontWeight.Medium,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("v${app.versionName ?: "-"}", fontSize = 11.5.sp, fontFamily = FontFamily.Monospace,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                    Text(Util.compactSize(app.size), fontSize = 11.5.sp, fontFamily = FontFamily.Monospace,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
+                        modifier = Modifier.padding(start = 10.dp))
+                    if (app.splits > 0) Badge("${app.splits + 1} APKS", MaterialTheme.colorScheme.tertiary)
+                    if (!app.enabled) Badge("DISABLED", MaterialTheme.colorScheme.error)
+                }
+                Text(app.packageName, fontSize = 11.5.sp, fontFamily = FontFamily.Monospace,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 1.dp))
             }
-            Text(app.packageName, fontSize = 11.sp, fontFamily = FontFamily.Monospace,
-                color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text("v${app.versionName ?: "-"} · uid ${app.uid}" + if (app.enabled) "" else " · disabled",
-                fontSize = 11.sp, maxLines = 1,
-                color = if (app.enabled) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error)
+            Box(
+                Modifier.size(40.dp).clip(RoundedCornerShape(50))
+                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f))
+                    .clickable(enabled = enabled, onClick = onExtract),
+                contentAlignment = Alignment.Center
+            ) {
+                if (extracting) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                else Icon(EjIcons.Extract, "Extract APK", tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(20.dp))
+            }
         }
-        Text(Util.compactSize(app.size), fontSize = 11.sp, fontFamily = FontFamily.Monospace,
-            color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
