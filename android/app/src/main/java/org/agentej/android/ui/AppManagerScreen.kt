@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
@@ -92,6 +93,7 @@ import org.agentej.android.backupApks
 import org.agentej.android.backupAsApks
 import org.agentej.android.defaultBackupDir
 import org.agentej.android.detectRoot
+import org.agentej.android.extractApp
 import org.agentej.android.launchActivity
 import org.agentej.android.launchPackage
 import org.agentej.android.loadAppDetail
@@ -346,13 +348,19 @@ private fun SectionCard(title: String, note: String? = null, content: @Composabl
 
 @Composable
 private fun ActionGrid(actions: List<Pair<String, () -> Unit>>, enabled: Boolean) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)) {
         actions.chunked(2).forEach { row ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 row.forEach { (label, action) ->
-                    OutlinedButton(onClick = action, enabled = enabled, modifier = Modifier.weight(1f)) {
-                        Text(label, fontSize = 11.sp, maxLines = 1)
+                    OutlinedButton(
+                        onClick = action, enabled = enabled,
+                        shape = RoundedCornerShape(8.dp),
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp),
+                        modifier = Modifier.weight(1f).height(40.dp)
+                    ) {
+                        Text(label, fontSize = 12.sp, fontWeight = FontWeight.Medium,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
                 if (row.size == 1) Spacer(Modifier.weight(1f))
@@ -465,6 +473,12 @@ private fun AppDetailScreen(
                             backupDraft = backupPath
                             backupOpen = true
                         },
+                        onExtractApk = {
+                            val dir = backupPath.trim()
+                            run("Extract APK") {
+                                extractApp(context, d.packageName, dir, root?.available == true)
+                            }
+                        },
                         onUninstall = { onUninstall(d.packageName) },
                         onShare = { shareApk(context, d.packageName)?.let(notify) },
                         onManage = { openAppInfo(context, d.packageName)?.let(notify) },
@@ -549,7 +563,7 @@ private fun InfoTab(
     d: AppDetail, root: RootStatus?, busy: Boolean, backupPath: String, lastBackup: String?,
     onLaunch: () -> Unit, onInfo: () -> Unit, onBackupDir: () -> Unit, onBackupApks: () -> Unit,
     onEditBackupDir: () -> Unit, onUninstall: () -> Unit, onShare: () -> Unit, onManage: () -> Unit,
-    onRoot: (RootAction) -> Unit, onClear: () -> Unit
+    onExtractApk: () -> Unit, onRoot: (RootAction) -> Unit, onClear: () -> Unit
 ) {
     Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
         AppIcon(d.packageName, d.label, 56.dp)
@@ -567,11 +581,11 @@ private fun InfoTab(
             }
         }
     }
-    SectionCard("Actions", note = "Uninstall opens the system prompt.") {
+    SectionCard("Actions", note = "Extract APK writes the APK(s) to the Backup folder above. Uninstall opens the system prompt.") {
         ActionGrid(listOf(
             "Launch" to onLaunch, "App info" to onInfo,
-            "Uninstall" to onUninstall, "Share APK" to onShare,
-            "Permissions" to onManage
+            "Extract APK" to onExtractApk, "Share APK" to onShare,
+            "Uninstall" to onUninstall, "Permissions" to onManage
         ), enabled = !busy)
     }
     SectionCard(
