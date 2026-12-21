@@ -32,6 +32,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
@@ -112,7 +113,21 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Native.init(assets, filesDir.absolutePath)
-        setContent { AgentXTheme { AppRoot() } }
+        setContent {
+            val prefs = remember { Prefs(applicationContext) }
+            val dark = prefs.dark
+            SideEffect {
+                val bar = if (dark) android.graphics.Color.parseColor("#111418")
+                else android.graphics.Color.parseColor("#FFFFFF")
+                @Suppress("DEPRECATION") window.statusBarColor = bar
+                @Suppress("DEPRECATION") window.navigationBarColor = bar
+                androidx.core.view.WindowCompat.getInsetsController(window, window.decorView).let {
+                    it.isAppearanceLightStatusBars = !dark
+                    it.isAppearanceLightNavigationBars = !dark
+                }
+            }
+            AgentXTheme(dark = dark) { AppRoot(prefs) }
+        }
     }
 }
 
@@ -133,7 +148,7 @@ private fun openStorageSettings(context: Context) {
 }
 
 @Composable
-fun AppRoot() {
+fun AppRoot(prefs: Prefs) {
     val context = LocalContext.current
     var granted by remember { mutableStateOf(storageGranted()) }
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -162,13 +177,12 @@ fun AppRoot() {
         return
     }
 
-    Shell()
+    Shell(prefs)
 }
 
 @Composable
-private fun Shell() {
+private fun Shell(prefs: Prefs) {
     val context = LocalContext.current
-    val prefs = remember { Prefs(context.applicationContext) }
     val clipboard = remember { FileClipboard() }
     val nextId = remember { longArrayOf(1) }
     val newId = { nextId[0]++ }
@@ -209,6 +223,7 @@ private fun Shell() {
         drawerContent = {
             DrawerContent(
                 current = panes[active].path, prefs = prefs,
+                dark = prefs.dark, onToggleDark = { prefs.toggleDark() },
                 onOpen = { path ->
                     scope.launch { drawer.close() }
                     overlays.forEach { (it.route as? Route.Dex)?.state?.close(); saver.removeState(it.id) }

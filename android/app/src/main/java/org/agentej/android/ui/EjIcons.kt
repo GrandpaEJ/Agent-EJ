@@ -16,6 +16,12 @@ object EjIcons {
             .addPath(addPathNodes(d), fill = SolidColor(Color.Black))
             .build()
 
+    val Moon by lazy {
+        icon("moon", "M12.3,3a9,9 0,1 0,8.7 11.3a7,7 0,0 1,-8.7,-8.7A9,9 0,0 0,12.3,3z")
+    }
+    val Sun by lazy {
+        icon("sun", "M12,7a5,5 0,1 0,0 10a5,5 0,0 0,0 -10zM11,1h2v3h-2zM11,20h2v3h-2zM1,11h3v2H1zM20,11h3v2h-3zM4.2,5.6l1.4,-1.4 2.1,2.1 -1.4,1.4zM16.3,17.7l1.4,-1.4 2.1,2.1 -1.4,1.4zM5.6,19.8l-1.4,-1.4 2.1,-2.1 1.4,1.4zM17.7,7.7l-1.4,-1.4 2.1,-2.1 1.4,1.4z")
+    }
     val Copy by lazy {
         icon("copy", "M16,1H4c-1.1,0 -2,0.9 -2,2v14h2V3h12V1zM19,5H8c-1.1,0 -2,0.9 -2,2v14c0,1.1 0.9,2 2,2h11c1.1,0 2,-0.9 2,-2V7c0,-1.1 -0.9,-2 -2,-2zM19,21H8V7h11v14z")
     }

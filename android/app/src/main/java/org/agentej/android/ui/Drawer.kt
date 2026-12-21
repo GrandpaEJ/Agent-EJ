@@ -61,9 +61,12 @@ import org.agentej.android.Workspace
 
 private data class Volume(val used: Long, val total: Long)
 
-/** MT-style drawer: app header, collapsible Local/Tools/Bookmarks and compact rows. */
+/** MT-style drawer: app header (with theme toggle), collapsible Local/Tools/Bookmarks and compact rows. */
 @Composable
-fun DrawerContent(current: String, prefs: Prefs, onOpen: (String) -> Unit, onRoute: (Route) -> Unit) {
+fun DrawerContent(
+    current: String, prefs: Prefs, onOpen: (String) -> Unit, onRoute: (Route) -> Unit,
+    dark: Boolean = true, onToggleDark: () -> Unit = {}
+) {
     val context = LocalContext.current
     val home = remember { Native.homePath() }
     var internal by remember { mutableStateOf<Volume?>(null) }
@@ -99,7 +102,7 @@ fun DrawerContent(current: String, prefs: Prefs, onOpen: (String) -> Unit, onRou
                         color = MaterialTheme.colorScheme.onPrimaryContainer
                     )
                 }
-                Column(Modifier.padding(start = 12.dp)) {
+                Column(Modifier.weight(1f).padding(start = 12.dp)) {
                     Text("EJ Manager", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
                     Text(
                         "agent-ej core ${Native.version().substringAfter("core ", "").substringBefore(" (", "")}",
@@ -108,6 +111,12 @@ fun DrawerContent(current: String, prefs: Prefs, onOpen: (String) -> Unit, onRou
                         maxLines = 1, overflow = TextOverflow.Ellipsis
                     )
                 }
+                IconBtn(
+                    if (dark) EjIcons.Moon else EjIcons.Sun,
+                    if (dark) "Switch to light theme" else "Switch to dark theme",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    onClick = onToggleDark
+                )
             }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 

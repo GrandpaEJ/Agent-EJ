@@ -25,6 +25,9 @@ class Prefs(context: Context) {
         private set
     var dual by mutableStateOf(sp.getBoolean("dual", false))
         private set
+    /** Dark theme (default) or light theme, toggled from the drawer's moon/sun button. */
+    var dark by mutableStateOf(sp.getBoolean("dark", true))
+        private set
     /** Folders the two panes showed last, restored on the next launch. */
     val lastPaths: List<String> get() = listOf(sp.getString("pane0", null), sp.getString("pane1", null)).mapNotNull { it }
     var bookmarks by mutableStateOf(
@@ -56,6 +59,11 @@ class Prefs(context: Context) {
     fun toggleDual() {
         dual = !dual
         sp.edit().putBoolean("dual", dual).apply()
+    }
+
+    fun toggleDark() {
+        dark = !dark
+        sp.edit().putBoolean("dark", dark).apply()
     }
 
     fun savePanes(a: String, b: String) {

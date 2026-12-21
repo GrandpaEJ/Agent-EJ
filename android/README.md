@@ -53,6 +53,9 @@ central directory itself, and signing is the C pipeline
 
 ## Features (v1, non-agentic)
 
+- Dark and light themes (semantic palette, drawer moon/sun toggle, matching
+  status/navigation bars); root content colour is wired so unstyled `Text`
+  never falls back to black
 - Dual-pane file browser over `/sdcard` and app storage, with per-pane tab
   strips (`PaneTabs`), bookmarks, hidden dot-file toggle, sort, list/grid view,
   thumbnails, pane swap and `Folders/Files/Disk` stats

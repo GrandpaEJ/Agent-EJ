@@ -410,7 +410,7 @@ fun TerminalScreen(onBack: () -> Unit) {
         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
 
         Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 8.dp)
-            .clip(RoundedCornerShape(8.dp)).background(cs.surfaceContainerLowest)) {
+            .clip(RoundedCornerShape(8.dp)).background(Color(0xFF0E1013))) {
             if (lines.isEmpty()) Text(
                 when {
                     oneShot -> "One-shot mode.\nEach command runs with termExec on a fresh PTY.\nFull-screen interactive apps are not supported."
@@ -420,7 +420,7 @@ fun TerminalScreen(onBack: () -> Unit) {
                     status == SessionStatus.EOF -> "The shell exited.\nTap STOP for a new session."
                     else -> "Waiting for output…"
                 },
-                fontSize = 12.sp, lineHeight = 18.sp, color = cs.onSurfaceVariant,
+                fontSize = 12.sp, lineHeight = 18.sp, color = TERM_DIM,
                 modifier = Modifier.align(Alignment.Center).padding(24.dp)
             ) else LazyColumn(
                 state = list,
