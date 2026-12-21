@@ -22,6 +22,7 @@ Everything below was checked against `./agent-ej tools`, the tool dispatch in
 |---|---|---|
 | File manager | `list_dir`, `find_files`, `zip_*`, `archive_*` | `Commander` + `Pane`, per-pane `PaneTabs` (no route) |
 | App manager | — (Android PackageManager APIs) | `AppManagerScreen`, `Route.AppManager` |
+| Extract APK | — (Android PackageManager APIs) | `ExtractAppScreen`, `Route.ExtractApp` |
 | Split install | — (Android PackageInstaller APIs) | `SplitInstallScreen`, `Route.SplitInstall` |
 | APK editing | `decode_apk`, `build_apk`, `resign_apk`, `merge_apk`, `sigkill`, `zipalign`, `apk_icon_*` | `ApkScreen`, `TranslateScreen`, `ApkIconScreen` (`Route.ApkIcon`) |
 | APK verification | `verify_apk` | `VerifyScreen`, `Route.Verify(path)` |

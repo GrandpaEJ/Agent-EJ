@@ -448,3 +448,71 @@ fun backupAsApks(context: Context, packageName: String, output: String, rootAvai
         CommandResult(false, e.message ?: "Bundle failed")
     }
 }
+
+/** "My App_1.2.3" -> safe file stem with no path separators. */
+private fun safeStem(label: String, versionName: String?): String {
+    fun part(raw: String): String = raw.map { ch ->
+        if (ch.isLetterOrDigit() || ch == '.' || ch == '_' || ch == '-') ch else '_'
+    }.joinToString("").take(40).trim('.', '_', ' ').ifBlank { "app" }
+    return "${part(label)}_${part(versionName ?: "unknown")}"
+}
+
+/** Copies one file directly, retrying through su when root is available. */
+private fun copyApkFile(source: String, target: File, rootAvailable: Boolean): Boolean {
+    if (File(source).canRead() && Native.copyPath(source, target.absolutePath) == 0) return true
+    if (!rootAvailable) return false
+    val cp = shell("cp -f ${quote(source)} ${quote(target.absolutePath)}")
+    return cp.ok && target.isFile
+}
+
+/**
+ * MT's Extract APK: single-APK apps become `<label>_<version>.apk` in [folder];
+ * split apps become a `<label>_<version>/` folder with base.apk + split APKs.
+ * Never overwrites: an existing name gets a " (n)" suffix.
+ */
+@Suppress("DEPRECATION")
+fun extractApp(context: Context, packageName: String, folder: String, rootAvailable: Boolean): CommandResult {
+    if (folder.isBlank()) return CommandResult(false, "No destination folder")
+    if (!folder.startsWith("/")) return CommandResult(false, "Use an absolute destination path")
+    return try {
+        val pm = context.packageManager
+        val pi = pm.getPackageInfo(packageName, 0)
+        val ai = pi.applicationInfo ?: return CommandResult(false, "No application info")
+        val base = ai.sourceDir ?: return CommandResult(false, "No base APK path")
+        val splits = ai.splitSourceDirs.orEmpty().distinct().filter { it != base }
+        val dest = File(folder)
+        Native.mkdirs(folder)
+        if (!dest.isDirectory && rootAvailable) shell("mkdir -p ${quote(folder)}")
+        if (!dest.isDirectory) return CommandResult(false, "Can't create $folder")
+        val stem = safeStem(labelOf(pm, ai, packageName), pi.versionName)
+        if (splits.isEmpty()) {
+            var target = File(dest, "$stem.apk")
+            var n = 2
+            while (target.exists() && n < 1000) target = File(dest, "$stem (${n++}).apk")
+            if (!copyApkFile(base, target, rootAvailable)) {
+                return CommandResult(false, "Can't read ${File(base).name}")
+            }
+            return CommandResult(true, "APK → ${target.absolutePath}")
+        }
+        var dir = File(dest, stem)
+        var n = 2
+        while (dir.exists() && !dir.list().isNullOrEmpty() && n < 1000) dir = File(dest, "$stem (${n++})")
+        Native.mkdirs(dir.absolutePath)
+        if (!dir.isDirectory) return CommandResult(false, "Can't create ${dir.absolutePath}")
+        val sources = listOf(base) + splits.filter { File(it).isFile }
+        var copied = 0
+        val failed = ArrayList<String>()
+        for ((index, source) in sources.withIndex()) {
+            val name = if (index == 0) "base.apk" else File(source).name
+            val target = File(dir, name)
+            if (copyApkFile(source, target, rootAvailable)) copied++ else failed += name
+        }
+        when {
+            copied == 0 -> CommandResult(false, "Nothing copied: ${failed.joinToString("; ")}")
+            failed.isEmpty() -> CommandResult(true, "$copied APKs → ${dir.absolutePath}")
+            else -> CommandResult(false, "$copied/${sources.size} APKs; failed: ${failed.joinToString("; ")}")
+        }
+    } catch (e: Exception) {
+        CommandResult(false, e.message ?: "Extract failed")
+    }
+}

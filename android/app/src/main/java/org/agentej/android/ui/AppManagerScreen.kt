@@ -303,7 +303,7 @@ private fun AppRow(app: AppEntry, onClick: () -> Unit) {
 }
 
 @Composable
-private fun AppIcon(packageName: String, label: String, size: Dp) {
+internal fun AppIcon(packageName: String, label: String, size: Dp) {
     val pm = LocalContext.current.packageManager
     var icon by remember(packageName) { mutableStateOf<ImageBitmap?>(null) }
     LaunchedEffect(packageName) {

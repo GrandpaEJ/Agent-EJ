@@ -88,6 +88,10 @@ Audio/video/PDF files have no in-app viewer: tapping one hands it to the
 system apps (`External.view`, MIME from the extension); inside an archive only
 the hex view is offered. Text, hex, image, code/smali, archive, APK and DEX
 viewers/editors are the built-in ones.
+- **Extract APK** (`Route.ExtractApp`): MT-style installed-app picker; single-APK
+  apps become `<label>_<version>.apk` in the chosen folder, split apps become a
+  `<label>_<version>/` folder with base.apk + split APKs (never overwrites; `su`
+  fallback when an APK is unreadable)
 - **APK icon** (`Route.ApkIcon`): resolve and replace raster launcher icons
 
 JNI-only surfaces (no Compose screen yet): `dexStats`, `dexRefs`, `dexDiff`.

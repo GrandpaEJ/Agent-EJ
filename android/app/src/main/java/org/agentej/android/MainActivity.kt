@@ -62,6 +62,7 @@ import org.agentej.android.ui.DexSource
 import org.agentej.android.ui.DiagnosticsScreen
 import org.agentej.android.ui.DrawerContent
 import org.agentej.android.ui.ElfScreen
+import org.agentej.android.ui.ExtractAppScreen
 import org.agentej.android.ui.FileToolsScreen
 import org.agentej.android.ui.FtpClientScreen
 import org.agentej.android.ui.FtpScreen
@@ -92,6 +93,7 @@ sealed class Route {
     class Dex(src: DexSource) : Route() { val state = DexEditorState(src) }
     data object Diagnostics : Route()
     data object AppManager : Route()
+    data object ExtractApp : Route()
     data object Processes : Route()
     data object Terminal : Route()
     data object Logcat : Route()
@@ -243,6 +245,7 @@ private fun Shell() {
                 is Route.Dex -> DexEditorScreen(route.state, onBack = pop, onView = { t, b, l, n, save -> push(Route.Text(t, b, line = l, needle = n, onSave = save)) })
                 is Route.Diagnostics -> DiagnosticsScreen(onBack = pop)
                 is Route.AppManager -> AppManagerScreen(onBack = pop)
+                is Route.ExtractApp -> ExtractAppScreen(onBack = pop)
                 is Route.Processes -> ProcessScreen(onBack = pop)
                 is Route.Terminal -> TerminalScreen(onBack = pop)
                 is Route.Logcat -> LogcatScreen(onBack = pop)
