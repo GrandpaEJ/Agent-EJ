@@ -20,32 +20,21 @@ add_compile_options(
 )
 
 # The non-agentic core: format parsers, APK pipeline, native utilities and the
-# FTP server only.  No tools/ (cJSON) and no agent loop.
-file(GLOB EJ_CORE_SRC CONFIGURE_DEPENDS
-    ${EJ_ROOT}/src/formats/archive/*.c
-    ${EJ_ROOT}/src/formats/zip/*.c
-    ${EJ_ROOT}/src/formats/elf/*.c
-    ${EJ_ROOT}/src/core/metrics.c
-    ${EJ_ROOT}/src/core/arena.c
-    ${EJ_ROOT}/src/core/mmap_file.c
-    ${EJ_ROOT}/src/core/sysinfo.c
-    ${EJ_ROOT}/src/core/procman.c
-    ${EJ_ROOT}/src/core/term.c
-    ${EJ_ROOT}/src/core/md5.c
-    ${EJ_ROOT}/src/core/fileutil.c
-    ${EJ_ROOT}/src/core/fileutil_hash.c
-    ${EJ_ROOT}/src/core/fileutil_rename.c
-    ${EJ_ROOT}/src/core/fileutil_scan.c
-    ${EJ_ROOT}/src/net/ftp_server*.c
-    ${EJ_ROOT}/src/net/ftp_client*.c
-    ${EJ_ROOT}/src/android/axml/*.c
-    ${EJ_ROOT}/src/android/arsc/*.c
-    ${EJ_ROOT}/src/android/dex/*.c
-    ${EJ_ROOT}/src/android/smali/*.c
-    ${EJ_ROOT}/src/android/apk/*.c
-    ${EJ_ROOT}/src/android/sigkill/*.c
-    ${EJ_ROOT}/src/crypto/*.c
-)
+# FTP server only. No tools/ (cJSON), no agent loop, no ADB. The file list is
+# shared with the top-level Makefile's `make lib` target — see
+# lib/core_sources.txt. Never duplicate the list here.
+set(EJ_CORE_LIST "${EJ_ROOT}/lib/core_sources.txt")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${EJ_CORE_LIST}")
+file(STRINGS "${EJ_CORE_LIST}" EJ_CORE_LINES)
+set(EJ_CORE_SRC "")
+foreach(line ${EJ_CORE_LINES})
+    string(STRIP "${line}" line)
+    if(line AND NOT line MATCHES "^#")
+        list(APPEND EJ_CORE_SRC "${EJ_ROOT}/${line}")
+    endif()
+endforeach()
+list(LENGTH EJ_CORE_SRC EJ_CORE_COUNT)
+message(STATUS "libejcore: ${EJ_CORE_COUNT} core sources from lib/core_sources.txt")
 
 file(GLOB EJ_JNI_SRC CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/*.c)
 

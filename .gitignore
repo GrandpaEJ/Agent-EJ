@@ -1,5 +1,6 @@
 # Build artifacts
 *.o
+*.a
 obj/
 agent-ej
 agent-ej-*

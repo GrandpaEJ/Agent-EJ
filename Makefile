@@ -25,10 +25,21 @@ LINENOISE_OBJS = $(patsubst $(VENDOR_DIR)/linenoise/%.c,$(OBJ_DIR)/%.o,$(LINENOI
 
 TARGET = agent-ej
 
+# Shared non-agentic core library (libejcore). The same file list feeds the
+# Android .so build (android/app/src/main/cpp/CMakeLists.txt): add new core
+# sources to lib/core_sources.txt, never to two lists.
+CORE_SRCS = $(shell grep -v '^[[:space:]]*\#' lib/core_sources.txt | grep -v '^[[:space:]]*$$')
+
 all: $(TARGET)
 
 $(TARGET): $(OBJS) $(CJSON_OBJS) $(LINENOISE_OBJS)
 	$(CC) $(CFLAGS) -o $@ $^ $(LDFLAGS)
+
+# Host static archive of the shared core: `make lib` -> libejcore.a
+lib: libejcore.a
+
+libejcore.a: $(patsubst src/%.c,$(OBJ_DIR)/%.o,$(CORE_SRCS))
+	ar rcs $@ $^
 
 $(OBJ_DIR)/%.o: src/%.c | $(OBJ_DIR)
 	@mkdir -p $(dir $@)
@@ -58,7 +69,7 @@ release: $(TARGET)
 	ls -lh $(TARGET)
 
 clean:
-	rm -rf $(OBJ_DIR) $(TARGET) agent-ej-nano agent-ej-pico
+	rm -rf $(OBJ_DIR) $(TARGET) agent-ej-nano agent-ej-pico libejcore.a
 
 # Unified resource-aware test suite (tests/run_all.sh). Use `make test` after
 # a clean build; pass FILTER=... or FAST=1 to narrow the run.
@@ -67,4 +78,4 @@ test: $(TARGET)
 
 -include $(OBJS:.o=.d) $(CJSON_OBJS:.o=.d) $(LINENOISE_OBJS:.o=.d)
 
-.PHONY: all clean nano pico release test
+.PHONY: all clean lib nano pico release test
