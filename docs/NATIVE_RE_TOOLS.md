@@ -828,8 +828,6 @@ ELF rows are tab-separated:
 | `ArchiveScreen` | `Route.Archive` | Drawer → Archive |
 | `FtpScreen` | `Route.Ftp` | Drawer → FTP server |
 | `FtpClientScreen` | `Route.FtpClient` | Drawer → FTP client |
-| `MediaScreen` | `Route.Media(Target)` | Audio/video file action or "Open with" |
-| `PdfScreen` | `Route.Pdf(Target)` | PDF file action or "Open with" |
 | `ApkIconScreen` | `Route.ApkIcon` | Drawer → APK icon |
 | `SplitInstallScreen` | `Route.SplitInstall` | Drawer → Split install |
 
@@ -869,16 +867,15 @@ exports (`metricsRead`, `sysinfoRead`, `elfReport`, `verifyApk`, `dexStats`,
 file-utility, `ftp*` (server and client), and `apkIcon*` symbols. The current
 APK was installed and `MainActivity` launched (`Status: ok`); `libejcore.so`
 loaded. Screenshots were captured for App manager, Processes, Terminal,
-File tools, Archive, FTP server, Media (WAV), PDF (one page), Diagnostics and
-drawer/tabs. FTP client, APK icon, Split install and Logcat were not
-individually screenshot-verified.
+File tools, Archive, FTP server, Diagnostics and drawer/tabs. FTP client,
+APK icon, Split install and Logcat were not individually screenshot-verified.
 
 ### 8.5 Android limitations
 
 - The debug APK builds, installs and launches with `libejcore.so` loaded on an
   emulator (2026-11-29). Screenshots were captured for App manager, Processes,
-  Terminal, File tools, Archive, FTP server, Media, PDF, Diagnostics and
-  drawer/tabs; FTP client, APK icon, Split install and Logcat layouts were not
+  Terminal, File tools, Archive, FTP server, Diagnostics and drawer/tabs;
+  FTP client, APK icon, Split install and Logcat layouts were not
   individually screenshot-verified. The older device table in
   `android/README.md` covers the pre-existing screens.
 - `FileKinds` decides "ELF" from the file extension (`.so`, `.elf`, `.o`), not
@@ -1064,8 +1061,8 @@ baseline and includes the `dex_refs` lifetime fix.
   not all legacy ZIP/DEX paths.
 - **Android screen verification is incomplete.** The debug APK installs and
   launches with `libejcore.so` on an emulator; screenshots cover App manager,
-  Processes, Terminal, File tools, Archive, FTP server, Media, PDF, Diagnostics
-  and drawer/tabs. FTP client, APK icon, Split install and Logcat were not
+  Processes, Terminal, File tools, Archive, FTP server, Diagnostics and
+  drawer/tabs. FTP client, APK icon, Split install and Logcat were not
   individually screenshot-verified. DEX analysis is still JNI-only. The
   NDK, CMake and platform versions are pinned as listed above.
 - **The 250-LOC rule is not globally enforced.** All new production files

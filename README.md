@@ -73,7 +73,7 @@ done in MT Manager. The limits are part of the contract:
 | **File utilities** | MD5/SHA-1/SHA-256/CRC32, batch rename, chmod/chown, duplicate finder, disk usage, split/join | Reading or changing foreign app files needs root |
 | **App manager** | User/system apps, search/sort, directory backup **and `.apks` bundle**, system uninstall prompt, `su` freeze/clear/force-stop, permission list, root component toggles, signer SHA-256 | `.apks` has no `toc.pb` and is not bundletool-signed; no OBB handling, ABI filtering or work profiles |
 | **Split install** | Folder or `.apks`/`.xapk`/`.zip` via PackageInstaller | Platform signature checks; no downgrade/rollback UI |
-| **Viewers** | In-app audio/video (`MediaPlayer`/`VideoView`) and paged PDF (`PdfRenderer`); archive entries cached | Device codecs only; no playlist/background media, PDF text search, annotations or encrypted PDFs |
+| **Viewers** | Text/hex/image/code/archive/APK/DEX built in natively | Audio, video and PDF have no in-app player; on disk they open in system apps, inside archives only the hex view |
 | **APK extras** | Raster icon replacement, anti-split merge, sigkill, ARSC translation, zipalign, native verify | Adaptive XML/`roundIcon` not rewritten; v1 CMS signature not cryptographically verified |
 | **System** | Diagnostics, process manager, PTY terminal with optional `su` root attempt, logcat, LAN FTP server and passive FTP client | No root file browser/mount R/W; other-UID `/proc` and Android 13+ logcat limits; FTP is plaintext; no TLS/SFTP; the client is passive-only |
 

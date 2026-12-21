@@ -128,8 +128,12 @@ agent-ej/
     └── app/src/main/java/org/agentej/android/ui/ # BrowserTabs/PaneTabs,
                              #   AppManagerScreen, ProcessScreen, TerminalScreen,
                              #   LogcatScreen, FileToolsScreen, ArchiveScreen,
-                             #   FtpScreen, FtpClientScreen, MediaScreen, PdfScreen,
-                             #   ApkIconScreen, SplitInstallScreen
+                             #   FtpScreen, FtpClientScreen, ApkIconScreen,
+                             #   SplitInstallScreen
+├── lib/                     # Shared core build contract
+│   ├── core_sources.txt     # Single list of non-agentic core .c files (CLI `make lib`
+│   │                        #   + android CMakeLists both read this)
+│   └── README.md
 ```
 
 The 21 tools added in this wave are `archive_list`, `archive_extract`,
@@ -139,10 +143,12 @@ The 21 tools added in this wave are `archive_list`, `archive_extract`,
 `ftp_serve`, `ftp_client`, `apk_icon_list` and `apk_icon_replace`. Dispatch is
 in `tool_exec_ext.c`; schemas are appended in `tool_schema_extra.c`.
 
-New Android routes are `Route.FtpClient` (drawer **FTP client**),
-`Route.Media(Target)` and `Route.Pdf(Target)` (file actions / "Open with").
-Media playback and PDF rendering use the Android platform (`MediaPlayer`
-/`VideoView` and `PdfRenderer`), not native C.
+New Android route is `Route.FtpClient` (drawer **FTP client**). There are no
+in-app audio/video/PDF viewers: those files open in system apps (or the hex
+view inside an archive), keeping the app native-C only. The shared non-agentic
+core list lives in `lib/core_sources.txt` and feeds both `make lib`
+(`libejcore.a`) and the Android `libejcore.so` build. Planned native-C tools
+(decompiler, dex2jar/jar2dex) are tracked in `docs/NATIVE_TOOLS_ROADMAP.md`.
 
 ---
 
@@ -208,7 +214,7 @@ For tools that require temporary allocations (e.g., JSON processing, Smali gener
 The static binary must compile to under **100 KB** for CLI/Pico mode.
 
 ### 5.1. Compiler Optimization Flags
-Use the following compiler flags inside the `Makefile` or `build.zig` to minimize executable size:
+Use the following compiler flags inside the `Makefile` to minimize executable size:
 ```make
 # Size-optimized compilation
 CFLAGS += -Oz                      # Optimize for size aggressively (closer to machine instructions)

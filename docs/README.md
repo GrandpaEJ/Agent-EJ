@@ -13,6 +13,7 @@ Agent-EJ is a zero-dependency, pure-C11 AI agent and native Android reverse-engi
 | [AXML_INTERNALS.md](AXML_INTERNALS.md) | Contributors | Binary XML (AndroidManifest.xml, layouts) parser and encoder internals |
 | [ARSC_INTERNALS.md](ARSC_INTERNALS.md) | Contributors | `resources.arsc` table format, decoding, and recompilation internals |
 | [APK_SIGNER.md](APK_SIGNER.md) | Contributors | JAR v1 and APK Signature Scheme v2/v3 signing internals |
+| [NATIVE_TOOLS_ROADMAP.md](NATIVE_TOOLS_ROADMAP.md) | Contributors | Plan for the remaining native-C tools: jar/classfile bridge (dex2jar), Java decompiler (jadx parity), MT/NP parity leftovers |
 
 ## Fastest Path to a Working APK Edit
 

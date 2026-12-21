@@ -1,8 +1,8 @@
 # EJ Manager — Android app
 
-A native APK toolkit for Android, built on the Agent-X C core. Think MT Manager,
-minus the agent: **Kotlin draws the UI, C does the file/format work, and Android
-platform classes render media/PDF.**
+A native APK toolkit for Android, built on the Agent-EJ C core (`libejcore`).
+Think MT Manager, minus the agent: **Kotlin draws the UI, C does the file/format
+work.**
 
 ```
 android/
@@ -35,7 +35,7 @@ android/
 │   └── ui/                      # Compose screens: browser, apk editor, viewer,
 │                                #   Elf, Verify, Diagnostics, AppManager, Process,
 │                                #   Terminal, Logcat, FileTools, Archive, Ftp,
-│                                #   FtpClient, Media, Pdf, ApkIcon, SplitInstall
+│                                #   FtpClient, ApkIcon, SplitInstall
 └── app/src/main/assets/keys/    # shipped self-signed debug key for "Sign"
 ```
 
@@ -43,7 +43,7 @@ android/
 
 | Layer | Owns |
 |-------|------|
-| Kotlin | Compose rendering, navigation, `MANAGE_EXTERNAL_STORAGE` intent, coroutines; in-app media via `MediaPlayer`/`VideoView` and PDF via `PdfRenderer` |
+| Kotlin | Compose rendering, navigation, `MANAGE_EXTERNAL_STORAGE` intent, coroutines |
 | C (`libejcore.so`) | every filesystem call, ZIP/TAR/GZIP, AXML, ARSC, DEX, Smali, ELF, signatures (SHA-1/256, RSA, PKCS#7), APK verification/icons, process/terminal/FTP server+client and process/device metrics |
 
 There is no `java.io.File` walking, no `ZipInputStream`, no Java cryptography:
@@ -84,9 +84,10 @@ central directory itself, and signing is the C pipeline
   `su` root attempt with fallback) and **Logcat** (`Route.Logcat`)
 - **FTP server** (`Route.Ftp`) and **FTP client** (`Route.FtpClient`): plaintext
   LAN share and passive client with list/get/put/delete/rename/mkdir/pwd
-- **Media/PDF viewers**: `MediaScreen` (`Route.Media`) uses `MediaPlayer`/
-  `VideoView`; `PdfScreen` (`Route.Pdf`) uses `PdfRenderer` with lazy pages,
-  zoom and page jump. Archive entries are extracted to cache
+Audio/video/PDF files have no in-app viewer: tapping one hands it to the
+system apps (`External.view`, MIME from the extension); inside an archive only
+the hex view is offered. Text, hex, image, code/smali, archive, APK and DEX
+viewers/editors are the built-in ones.
 - **APK icon** (`Route.ApkIcon`): resolve and replace raster launcher icons
 
 JNI-only surfaces (no Compose screen yet): `dexStats`, `dexRefs`, `dexDiff`.
@@ -137,7 +138,7 @@ remaining rows were verified in an earlier device round.
 | APK signature | `apksigner` v2 `true` (v1/v3/v3.1/v4 false); debug cert SHA-256 `4b4dfb36…cfaa93b2` |
 | JNI exports | `nm -D` finds the earlier seven (`metricsRead`, `sysinfoRead`, `elfReport`, `verifyApk`, `dexStats`, `dexRefs`, `dexDiff`) plus `procList`/`procInfo`/`procKill`, `term*`, `archive*`/`gzip*`, `hashFile`/`batchRename`/`chmodPath`/`chownPath`/`findDuplicates`/`diskUsage`/`splitFile`/`joinFile`, `ftp*` (server and client), `apkIcon*` |
 | Emulator launch | Installed the current APK (lastUpdate 23:40) and launched `MainActivity` (`Status: ok`); emulator `emulator-5554` |
-| Screenshot-verified screens | App manager, Processes, Terminal (PTY `id`), File tools, Archive, FTP server, Media (WAV playback), PDF (1-page render), Diagnostics, drawer/tabs |
+| Screenshot-verified screens | App manager, Processes, Terminal (PTY `id`), File tools, Archive, FTP server, Diagnostics, drawer/tabs, single-pane MT-style list |
 | Not individually screenshot-verified | FTP client, APK icon, Split install, Logcat |
 | Verify / ELF screens | Compiled into the APK; routes not individually opened in the smoke run |
 | Browser listing | 18 items in `/storage/emulated/0` |
@@ -185,8 +186,6 @@ The newer screens and their routes are:
 | `FtpClientScreen` | `Route.FtpClient` | **FTP client** — connect to a server |
 | `ApkIconScreen` | `Route.ApkIcon` | **APK icon** — replace launcher icons |
 | `SplitInstallScreen` | `Route.SplitInstall` | **Split install** — install `.apks`/`.xapk` |
-| `MediaScreen` | `Route.Media(Target)` | File action **Audio/video player** / Open with |
-| `PdfScreen` | `Route.Pdf(Target)` | File action **PDF viewer** / Open with |
 
 Existing screens:
 
@@ -222,9 +221,9 @@ parser still checks the ELF magic, so a misnamed file simply fails to parse.
 - The debug APK and `libejcore.so` were built, installed and launched on an
   emulator on 2026-11-29. Screenshots were captured for App manager,
   Processes, Terminal, File tools, Archive, FTP server, Diagnostics and the
-  drawer/tabs. Media, PDF, FTP client, APK icon, Split install and Logcat were
-  not individually screenshot-verified.
-- Media playback and PDF rendering are Android platform work
-  (`MediaPlayer`/`VideoView`, `PdfRenderer`), not native C. Archive entries are
-  extracted to app cache first; encrypted PDFs and PDF text search/annotations
-  are not supported.
+  drawer/tabs. FTP client, APK icon, Split install and Logcat were not
+  individually screenshot-verified.
+- The in-app audio/video and PDF viewers were removed (they were Android
+  platform `MediaPlayer`/`VideoView`/`PdfRenderer` code, not native C and not
+  MT/NP features). Audio, video and PDF files now open through system apps, or
+  the hex viewer inside an archive.

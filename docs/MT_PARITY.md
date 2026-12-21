@@ -34,7 +34,6 @@ Everything below was checked against `./agent-ej tools`, the tool dispatch in
 | Archives | `archive_list`, `archive_extract`, `archive_create`, `gzip_compress`, `gzip_decompress` | `ArchiveScreen`, `Route.Archive` |
 | FTP server | `ftp_serve` | `FtpScreen`, `Route.Ftp` |
 | FTP client | `ftp_client` | `FtpClientScreen`, `Route.FtpClient` |
-| Media / PDF viewers | — | `MediaScreen` (`Route.Media`), `PdfScreen` (`Route.Pdf`) |
 | APK icon | `apk_icon_list`, `apk_icon_replace` | `ApkIconScreen`, `Route.ApkIcon` |
 
 ## Feature matrix
@@ -58,8 +57,7 @@ Everything below was checked against `./agent-ej tools`, the tool dispatch in
 | **DEX / Smali — editor and analysis** | **Implemented** | Multi-dex picker and merged package tree; smali editor with save-back; search across smali/class/field/method/string/integer; string-pool tab; `dex_stats`, `dex_refs` (callers/find/callees), semantic `dex_diff`; `smali_flow` Mermaid flowcharts; R8 mapping and heuristic deobfuscation. DEX→Smali output is 113/113 byte-identical with `baksmali.jar`; Smali→DEX round-trips are stable, and earlier tests recorded a DEX layout byte-identical to `smali.jar` for the test corpus. An exact `smali.jar` byte comparison is skipped when `smali` is absent from `PATH` (as in this pass). |
 | **DEX — Java decompile, document history/backup** | **Not implemented** | No Java source decompiler (`jadx`-style). The Dex editor's **History** tab only lists recently opened classes; there is no document undo history, project backup or restore. |
 | **Viewers/editors — text, hex, image, code/smali** | **Implemented** | Text viewer/editor with find, replace, go-to-line and save (the normal view loads up to 4 MiB; larger files are truncated); hex viewer; image viewer; syntax-highlighted smali/code editor and class outline. |
-| **Viewers — audio/video** | **Implemented** | In-app `MediaScreen` using Android `MediaPlayer` for audio and `VideoView` for video: play/pause, ±10 s, seek, loop, duration/position. Archive entries are extracted to app cache and removed on exit. Codec/container support is whatever the device platform provides; no playlist or background playback. |
-| **Viewers — PDF** | **Partial** | In-app `PdfScreen` using Android `PdfRenderer`: lazy vertical pages, 1–4× zoom/pan, page jump, back/forward. Archive entries are cached. **Missing:** text search, annotations, form filling, outline/bookmarks; encrypted/password PDFs are not supported. |
+| **Viewers — audio/video/PDF** | **Not implemented** | No in-app players: not MT/NP features and would be Android platform code, not native C. On disk they open in system apps (`External.view` on tap, or Open with → Other apps); inside an archive only the hex view is offered. |
 | **System — diagnostics** | **Implemented** | Process-only RSS, peak RSS, VM size and CPU from `/proc` plus `getrusage`; device-wide memory, swap, load, uptime and per-core CPU deltas from `/proc`. |
 | **System — process manager** | **Partial** | Lists pid, ppid, uid, state, RSS, VSZ and CPU time; detail view; signal 0 probes and SIGTERM/SIGKILL. Without root, Android hides or restricts other UIDs' `/proc` entries, so some processes are missing or have `uid —`. |
 | **System — terminal** | **Partial** | Real PTY shell or one-shot `term_exec`, command history and line console. Runs as the app UID by default; the **ROOT** toggle opens `/system/bin/su` through `termOpenShell`, probes it for 1.5 s and falls back to the app shell when `su` is missing or denied. No root binary is bundled. Root **file browser/mount R/W** is still not implemented. Full-screen TUIs such as `vi` and `htop` are not supported. |
@@ -103,8 +101,6 @@ Full-screen screenshots were captured and checked for:
 - **File tools** — hash/rename panels
 - **Archive** — archive list and tools
 - **FTP server** — server settings/status
-- **Media** — WAV playback, seek/+10s controls
-- **PDF** — rendered a generated 1-page PDF, page/zoom controls
 - **Diagnostics** — process and device metrics
 - **Drawer and per-pane tabs**
 
@@ -127,8 +123,6 @@ available on the emulator.
   shell. Root file browsing and mount R/W remain absent.
 - `chown_path` against files owned by another UID, and reading other apps'
   private data, require root and were not tested.
-- PDF text search, annotations, form filling, outline/bookmarks and encrypted
-  PDFs are absent; Media has no playlist or background playback.
 - `smali.jar` byte comparison was skipped because `smali` is not installed;
   `baksmali` semantic round-trip tests passed.
 - RAR/7Z/XZ/BZIP2, password/AES ZIP, ZIP64 and adaptive/round icon rewriting
