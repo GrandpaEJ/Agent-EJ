@@ -9,8 +9,6 @@ enum class Act(val label: String) {
     TEXT("Text editor"),
     HEX("Hex viewer"),
     IMAGE("Image viewer"),
-    MEDIA("Audio/video player"),
-    PDF("PDF viewer"),
     ARCHIVE("Archive viewer"),
     ARCHIVE_TOOLS("Archive tools"),
     APK_TOOLS("APK tools"),
@@ -97,17 +95,15 @@ object FileKinds {
         }
         FileKind.ARCHIVE -> listOf(Act.ARCHIVE, Act.ARCHIVE_TOOLS, Act.HEX)
         FileKind.IMAGE -> listOf(Act.IMAGE, Act.EXTERNAL, Act.HEX)
-        FileKind.AUDIO, FileKind.VIDEO -> if (inArchive) listOf(Act.MEDIA, Act.HEX)
-            else listOf(Act.MEDIA, Act.EXTERNAL, Act.HEX)
-        FileKind.PDF -> if (inArchive) listOf(Act.PDF, Act.HEX)
-            else listOf(Act.PDF, Act.EXTERNAL, Act.HEX)
+        FileKind.AUDIO, FileKind.VIDEO, FileKind.PDF -> if (inArchive) listOf(Act.HEX)
+            else listOf(Act.EXTERNAL, Act.HEX)
         FileKind.TEXT -> listOf(Act.TEXT, Act.HEX, Act.EXTERNAL)
         FileKind.UNKNOWN -> listOf(Act.TEXT, Act.HEX)
     }
 
     /** Built-in viewers offered by "Open with…" regardless of the extension. */
     fun builtIns(inArchive: Boolean): List<Act> = listOf(
-        Act.TEXT, Act.HEX, Act.IMAGE, Act.MEDIA, Act.PDF, Act.ARCHIVE, Act.ARCHIVE_TOOLS,
+        Act.TEXT, Act.HEX, Act.IMAGE, Act.ARCHIVE, Act.ARCHIVE_TOOLS,
         Act.DEX_BROWSE, Act.ELF, Act.AXML_VIEW, Act.ARSC_STRINGS
     ) + if (inArchive) emptyList() else listOf(Act.APK_TOOLS, Act.MERGE)
 }

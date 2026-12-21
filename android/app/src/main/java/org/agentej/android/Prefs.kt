@@ -23,7 +23,7 @@ class Prefs(context: Context) {
         private set
     var grid by mutableStateOf(sp.getBoolean("grid", false))
         private set
-    var dual by mutableStateOf(sp.getBoolean("dual", true))
+    var dual by mutableStateOf(sp.getBoolean("dual", false))
         private set
     /** Folders the two panes showed last, restored on the next launch. */
     val lastPaths: List<String> get() = listOf(sp.getString("pane0", null), sp.getString("pane1", null)).mapNotNull { it }

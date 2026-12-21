@@ -7,13 +7,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -57,6 +58,7 @@ import org.agentej.android.Workspace
 
 private data class Volume(val used: Long, val total: Long)
 
+/** MT-style drawer: app header, Local storages, Tools, Bookmarks — one compact line per row. */
 @Composable
 fun DrawerContent(current: String, prefs: Prefs, onOpen: (String) -> Unit, onRoute: (Route) -> Unit) {
     val context = LocalContext.current
@@ -65,86 +67,67 @@ fun DrawerContent(current: String, prefs: Prefs, onOpen: (String) -> Unit, onRou
     var internal by remember { mutableStateOf<Volume?>(null) }
     LaunchedEffect(Unit) {
         withContext(Dispatchers.IO) {
-            fun vol(p: String) = Native.diskStats(p).split('\t').let {
-                Volume(it.getOrNull(0)?.toLongOrNull() ?: 0, it.getOrNull(1)?.toLongOrNull() ?: 0)
-            }
-            internal = vol(home)
+            val s = Native.diskStats(home).split('\t')
+            internal = Volume(s.getOrNull(0)?.toLongOrNull() ?: 0, s.getOrNull(1)?.toLongOrNull() ?: 0)
         }
     }
     val cur = current.trimEnd('/').ifEmpty { "/" }
 
     ModalDrawerSheet(
         drawerContainerColor = MaterialTheme.colorScheme.surface,
-        modifier = Modifier.width(300.dp)
+        modifier = Modifier.width(288.dp)
     ) {
         Column(Modifier.fillMaxHeight().safeDrawingPadding().verticalScroll(rememberScrollState())) {
-            Column(Modifier.padding(start = 20.dp, top = 20.dp, bottom = 14.dp)) {
-                Text("EJ Manager", fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
-                Text(
-                    Native.version(), fontSize = 11.sp, fontFamily = FontFamily.Monospace,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis
-                )
+            Row(
+                Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 18.dp, bottom = 14.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    Modifier.size(36.dp).clip(RoundedCornerShape(8.dp))
+                        .background(MaterialTheme.colorScheme.primaryContainer),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("EJ", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                }
+                Column(Modifier.padding(start = 12.dp)) {
+                    Text("EJ Manager", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        Native.version(), fontSize = 10.sp, fontFamily = FontFamily.Monospace,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
             Section("Local")
-            DrawerRow(EjIcons.Phone, "Internal storage", internal, cur == home.trimEnd('/')) { onOpen(home) }
-            val ws = Workspace.root
-            DrawerRow(EjIcons.Folder, "EJ workspace", null, cur == ws, sub = "Decoded projects, output") { onOpen(ws) }
-            DrawerRow(Icons.Default.Lock, "App files", null, cur == appDir, sub = "Private · keys, temp output") { onOpen(appDir) }
-            DrawerRow(Icons.Default.Home, "Root  /", null, cur == "/") { onOpen("/") }
+            DrawerRow(EjIcons.Phone, "Internal storage", cur == home.trimEnd('/'), internal) { onOpen(home) }
+            DrawerRow(EjIcons.Folder, "EJ workspace", cur == Workspace.root) { onOpen(Workspace.root) }
+            DrawerRow(Icons.Default.Home, "Root  /", cur == "/") { onOpen("/") }
+            DrawerRow(Icons.Default.Lock, "App files", cur == appDir) { onOpen(appDir) }
 
-            HorizontalDivider(Modifier.padding(top = 6.dp), color = MaterialTheme.colorScheme.outlineVariant)
+            HorizontalDivider(Modifier.padding(top = 8.dp), color = MaterialTheme.colorScheme.outlineVariant)
             Section("Tools")
-            DrawerRow(Icons.Default.Info, "Diagnostics", null, false, sub = "Process memory and CPU") {
-                onRoute(Route.Diagnostics)
-            }
-            DrawerRow(EjIcons.Phone, "App manager", null, false, sub = "Installed apps and backups") {
-                onRoute(Route.AppManager)
-            }
-            DrawerRow(Icons.Default.Build, "Processes", null, false, sub = "Live /proc, kill") {
-                onRoute(Route.Processes)
-            }
-            DrawerRow(Icons.Default.PlayArrow, "Terminal", null, false, sub = "PTY shell") {
-                onRoute(Route.Terminal)
-            }
-            DrawerRow(Icons.Default.List, "Logcat", null, false, sub = "Live log") {
-                onRoute(Route.Logcat)
-            }
-            DrawerRow(EjIcons.Tools, "File tools", null, false, sub = "Hash, rename, duplicates") {
-                onRoute(Route.FileTools)
-            }
-            DrawerRow(EjIcons.Zip, "Archive", null, false, sub = "TAR, GZIP, ZIP") {
-                onRoute(Route.Archive())
-            }
-            DrawerRow(EjIcons.Share, "FTP server", null, false, sub = "Share over LAN") {
-                onRoute(Route.Ftp)
-            }
-            DrawerRow(EjIcons.Share, "FTP client", null, false, sub = "Connect to a server") {
-                onRoute(Route.FtpClient)
-            }
-            DrawerRow(Icons.Default.Edit, "APK icon", null, false, sub = "Replace launcher icons") {
-                onRoute(Route.ApkIcon())
-            }
-            DrawerRow(Icons.Default.Add, "Split install", null, false, sub = "Install .apks / .xapk") {
-                onRoute(Route.SplitInstall())
-            }
+            DrawerRow(EjIcons.Phone, "App manager", false) { onRoute(Route.AppManager) }
+            DrawerRow(Icons.Default.Edit, "APK icon", false) { onRoute(Route.ApkIcon()) }
+            DrawerRow(Icons.Default.Add, "Split install", false) { onRoute(Route.SplitInstall()) }
+            DrawerRow(EjIcons.Tools, "File tools", false) { onRoute(Route.FileTools) }
+            DrawerRow(EjIcons.Zip, "Archive", false) { onRoute(Route.Archive()) }
+            DrawerRow(EjIcons.Share, "FTP server", false) { onRoute(Route.Ftp) }
+            DrawerRow(EjIcons.Share, "FTP client", false) { onRoute(Route.FtpClient) }
+            DrawerRow(Icons.Default.PlayArrow, "Terminal", false) { onRoute(Route.Terminal) }
+            DrawerRow(Icons.Default.List, "Logcat", false) { onRoute(Route.Logcat) }
+            DrawerRow(Icons.Default.Build, "Processes", false) { onRoute(Route.Processes) }
+            DrawerRow(Icons.Default.Info, "Diagnostics", false) { onRoute(Route.Diagnostics) }
 
-            HorizontalDivider(Modifier.padding(top = 6.dp), color = MaterialTheme.colorScheme.outlineVariant)
+            HorizontalDivider(Modifier.padding(top = 8.dp), color = MaterialTheme.colorScheme.outlineVariant)
             Section("Bookmarks")
             val defaults = listOf("$home/Download", "$home/Documents", "$home/Android/data")
             (defaults + prefs.bookmarks.filter { it !in defaults }).forEach { p ->
                 DrawerRow(
-                    EjIcons.Bookmark, if (p.startsWith("$home/")) p.removePrefix("$home/") else Util.title(p), null, cur == p,
-                    sub = p,
+                    EjIcons.Bookmark, if (p.startsWith("$home/")) p.removePrefix("$home/") else Util.title(p), cur == p,
                     onRemove = if (p in prefs.bookmarks) ({ prefs.toggleBookmark(p) }) else null
                 ) { onOpen(p) }
             }
-            if (prefs.bookmarks.isEmpty()) Text(
-                "Add your own from a folder's ⋮ menu.",
-                fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
-            )
         }
     }
 }
@@ -154,53 +137,58 @@ private fun Section(label: String) {
     Text(
         label, fontSize = 12.sp, fontWeight = FontWeight.Medium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(start = 20.dp, top = 14.dp, bottom = 4.dp)
+        modifier = Modifier.padding(start = 18.dp, top = 12.dp, bottom = 4.dp)
     )
 }
 
+/** One MT drawer row: 28 dp icon badge, single 15 sp label, 48 dp pitch. */
 @Composable
 private fun DrawerRow(
     icon: ImageVector,
     label: String,
-    vol: Volume?,
     active: Boolean,
-    sub: String = "",
+    vol: Volume? = null,
     onRemove: (() -> Unit)? = null,
     onClick: () -> Unit
 ) {
     val accent = MaterialTheme.colorScheme.primary
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = 56.dp)
+    Column(
+        Modifier.fillMaxWidth()
             .background(if (active) Ej.colors.selection else MaterialTheme.colorScheme.surface)
-            .clickable(onClick = onClick).padding(start = 16.dp, end = 4.dp),
-        verticalAlignment = Alignment.CenterVertically
+            .clickable(onClick = onClick)
     ) {
-        Box(
-            Modifier.size(32.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh),
-            contentAlignment = Alignment.Center
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = 16.dp, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(icon, null, tint = if (active) accent else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
+            Box(
+                Modifier.size(28.dp).clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(icon, null, tint = if (active) accent else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
+            }
+            Text(
+                label, fontSize = 15.sp,
+                color = if (active) accent else MaterialTheme.colorScheme.onSurface,
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f).padding(start = 14.dp)
+            )
+            if (onRemove != null) IconBtn(Icons.Default.Close, "Remove bookmark $label",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant, onClick = onRemove)
         }
-        Column(Modifier.weight(1f).padding(start = 14.dp, end = 8.dp, top = 6.dp, bottom = 6.dp)) {
-            Text(label, fontSize = 15.sp, color = if (active) accent else MaterialTheme.colorScheme.onSurface, maxLines = 1)
-            if (vol != null && vol.total > 0) {
-                LinearProgressIndicator(
-                    progress = { (vol.used.toDouble() / vol.total).toFloat().coerceIn(0f, 1f) },
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                    trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                    gapSize = 0.dp,
-                    drawStopIndicator = {}
-                )
-                Text(
-                    "${Util.compactSize(vol.used)} used, ${Util.compactSize(vol.total - vol.used)} free",
-                    fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            } else if (sub.isNotEmpty()) Text(
-                sub, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1, overflow = TextOverflow.Ellipsis
+        if (vol != null && vol.total > 0) Column(Modifier.padding(start = 58.dp, end = 16.dp, bottom = 8.dp)) {
+            LinearProgressIndicator(
+                progress = { (vol.used.toDouble() / vol.total).toFloat().coerceIn(0f, 1f) },
+                modifier = Modifier.fillMaxWidth(),
+                trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                gapSize = 0.dp,
+                drawStopIndicator = {}
+            )
+            Text(
+                "${Util.compactSize(vol.used)} used, ${Util.compactSize(vol.total - vol.used)} free",
+                fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 5.dp)
             )
         }
-        if (onRemove != null) IconBtn(Icons.Default.Close, "Remove bookmark $label",
-            tint = MaterialTheme.colorScheme.onSurfaceVariant, onClick = onRemove)
     }
 }

@@ -49,7 +49,7 @@ import org.agentej.android.SortKey
 import org.agentej.android.Util
 
 @Composable
-fun BrowseBar(st: BrowserState, prefs: Prefs, nav: BrowserNav, shownCount: Int, onRefresh: () -> Unit) {
+fun BrowseBar(st: BrowserState, prefs: Prefs, nav: BrowserNav, shownCount: Int, onRefresh: () -> Unit, onNewTab: () -> Unit) {
     var sortOpen by remember { mutableStateOf(false) }
     var moreOpen by remember { mutableStateOf(false) }
     val dirs = st.raw.count { it.isDir && (prefs.showHidden || !it.name.startsWith('.')) }
@@ -57,7 +57,10 @@ fun BrowseBar(st: BrowserState, prefs: Prefs, nav: BrowserNav, shownCount: Int, 
     val sub = when {
         st.loading && st.raw.isEmpty() -> "Reading…"
         st.unreadable -> st.path
-        else -> listOf("Folders: $dirs", "Files: $files", st.disk).filter { it.isNotEmpty() }.joinToString("   ")
+        else -> listOf(
+            "$dirs folder" + if (dirs == 1) "" else "s",
+            "$files file" + if (files == 1) "" else "s"
+        ).joinToString("   ")
     }
     EjTopBar(
         title = Util.title(st.path),
@@ -108,6 +111,7 @@ fun BrowseBar(st: BrowserState, prefs: Prefs, nav: BrowserNav, shownCount: Int, 
                     text = { Text(if (prefs.thumbs) "Hide thumbnails" else "Show thumbnails") },
                     onClick = { prefs.toggleThumbs(); moreOpen = false }
                 )
+                DropdownMenuItem(text = { Text("New tab") }, onClick = { onNewTab(); moreOpen = false })
                 DropdownMenuItem(text = { Text("Refresh") }, onClick = { onRefresh(); moreOpen = false })
                 DropdownMenuItem(
                     text = { Text("Select all") },

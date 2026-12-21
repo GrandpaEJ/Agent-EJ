@@ -5,14 +5,9 @@ import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
-import android.graphics.pdf.PdfRenderer
 import android.media.ExifInterface
-import android.media.MediaMetadataRetriever
-import android.media.ThumbnailUtils
 import android.os.Build
-import android.os.ParcelFileDescriptor
 import android.util.LruCache
-import android.util.Size
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.graphics.drawable.toBitmap
@@ -25,7 +20,7 @@ import java.io.File
 import java.util.Collections
 import kotlin.coroutines.coroutineContext
 
-enum class ThumbKind { IMAGE, APK, VIDEO, AUDIO, PDF }
+enum class ThumbKind { IMAGE, APK }
 
 /** What to thumbnail. [entry] is set for an image inside an archive at [path]. */
 data class ThumbSpec(val path: String, val entry: String?, val kind: ThumbKind, val stamp: String) {
@@ -35,8 +30,8 @@ data class ThumbSpec(val path: String, val entry: String?, val kind: ThumbKind, 
 /**
  * Thumbnails for the browser. Every source is downsampled to the tile size on
  * decode (never a full-resolution bitmap in memory), held in a byte-bounded
- * LRU, and the slow ones (APK icons, video frames, PDF pages) are also kept as
- * small WebP files in cacheDir so they don't need re-decoding next launch.
+ * LRU, and APK icons are also kept as small WebP files in cacheDir so they
+ * don't need re-decoding next launch.
  */
 object Thumbs {
     private const val MEM_BYTES = 8 * 1024 * 1024
@@ -51,8 +46,6 @@ object Thumbs {
     private var diskDir: File? = null
 
     private val images = setOf("png", "jpg", "jpeg", "webp", "gif", "bmp", "heic", "heif")
-    private val videos = setOf("mp4", "mkv", "webm", "3gp", "mov", "avi", "m4v")
-    private val audio = setOf("mp3", "m4a", "flac", "ogg", "opus", "aac", "wav")
 
     fun kindOf(name: String, inArchive: Boolean): ThumbKind? {
         val ext = Util.ext(name)
@@ -60,9 +53,6 @@ object Thumbs {
             ext in images -> ThumbKind.IMAGE
             inArchive -> null
             ext == "apk" -> ThumbKind.APK
-            ext in videos -> ThumbKind.VIDEO
-            ext in audio -> ThumbKind.AUDIO
-            ext == "pdf" -> ThumbKind.PDF
             else -> null
         }
     }
@@ -91,9 +81,6 @@ object Thumbs {
         val bmp = when (spec.kind) {
             ThumbKind.IMAGE -> image(spec, px)
             ThumbKind.APK -> apkIcon(context, spec.path, px)
-            ThumbKind.VIDEO -> video(spec.path, px)
-            ThumbKind.AUDIO -> cover(spec.path, px)
-            ThumbKind.PDF -> pdf(spec.path, px)
         } ?: return null
         if (file != null) runCatching {
             file.outputStream().use { bmp.compress(webp(), 80, it) }
@@ -178,47 +165,4 @@ object Thumbs {
         return app.loadIcon(pm).toBitmap(px, px, Bitmap.Config.ARGB_8888)
     }
 
-    private fun video(path: String, px: Int): Bitmap? {
-        if (Build.VERSION.SDK_INT >= 29) {
-            return square(ThumbnailUtils.createVideoThumbnail(File(path), Size(px, px), null), px)
-        }
-        return retriever(path) { r -> r.getFrameAtTime(1_000_000)?.let { square(it, px) } }
-    }
-
-    private fun cover(path: String, px: Int): Bitmap? = retriever(path) { r ->
-        r.embeddedPicture?.let { b ->
-            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            BitmapFactory.decodeByteArray(b, 0, b.size, bounds)
-            val opts = BitmapFactory.Options().apply { inSampleSize = sample(bounds.outWidth, bounds.outHeight, px) }
-            BitmapFactory.decodeByteArray(b, 0, b.size, opts)?.let { square(it, px) }
-        }
-    }
-
-    private inline fun <T> retriever(path: String, block: (MediaMetadataRetriever) -> T): T {
-        val r = MediaMetadataRetriever()
-        try {
-            r.setDataSource(path)
-            return block(r)
-        } finally {
-            r.release()
-        }
-    }
-
-    private fun pdf(path: String, px: Int): Bitmap? =
-        ParcelFileDescriptor.open(File(path), ParcelFileDescriptor.MODE_READ_ONLY).use { fd ->
-            PdfRenderer(fd).use { doc ->
-                if (doc.pageCount == 0) return null
-                doc.openPage(0).use { page ->
-                    val s = px.toFloat() / maxOf(page.width, page.height)
-                    val bmp = Bitmap.createBitmap(
-                        (page.width * s).toInt().coerceAtLeast(1),
-                        (page.height * s).toInt().coerceAtLeast(1),
-                        Bitmap.Config.ARGB_8888
-                    )
-                    bmp.eraseColor(android.graphics.Color.WHITE)
-                    page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-                    bmp
-                }
-            }
-        }
 }

@@ -156,8 +156,6 @@ fun Commander(
             Act.TEXT, Act.AXML_VIEW, Act.DEX_INFO, Act.ARSC_STRINGS -> viewText(a, t)
             Act.HEX -> push(Route.Hex(t))
             Act.IMAGE -> push(Route.Image(t))
-            Act.MEDIA -> push(Route.Media(t))
-            Act.PDF -> push(Route.Pdf(t))
             Act.ELF -> push(Route.Elf(t))
             Act.DEX_BROWSE -> {
                 val arc = t.archive ?: t.path
@@ -196,8 +194,8 @@ fun Commander(
             }
             FileKind.IMAGE -> act(Act.IMAGE, t)
             FileKind.ELF -> act(Act.ELF, t)
-            FileKind.AUDIO, FileKind.VIDEO -> act(Act.MEDIA, t)
-            FileKind.PDF -> act(Act.PDF, t)
+            FileKind.AUDIO, FileKind.VIDEO, FileKind.PDF -> if (t.inArchive)
+                popup = Popup.Type(t, FileKinds.actions(t.kind, true)) else external(t, null)
             FileKind.APK -> if (t.inArchive) popup = Popup.Type(t, FileKinds.actions(t.kind, true)) else { s.apkSig = false; s.apkInfo = t.path }
             FileKind.SPLITS, FileKind.DEX, FileKind.ARSC ->
                 popup = Popup.Type(t, FileKinds.actions(t.kind, t.inArchive))
@@ -258,7 +256,7 @@ fun Commander(
                         st.deepBusy = false
                     }
                 })
-                else -> BrowseBar(st, prefs, nav, shown.size, onRefresh = { st.reload++ })
+                else -> BrowseBar(st, prefs, nav, shown.size, onRefresh = { st.reload++ }, onNewTab = { pane.newTab(pane.path) })
             }
             Box(Modifier.fillMaxWidth().height(2.dp)) {
                 if (st.loading || st.deepBusy) LinearProgressIndicator(Modifier.fillMaxSize())
@@ -273,7 +271,9 @@ fun Commander(
                         Modifier.weight(1f).fillMaxHeight()
                             .background(if (isActive || !dual) MaterialTheme.colorScheme.background else Ej.colors.paneIdle)
                     ) {
-                        PaneTabs(
+                        // MT keeps the list clean: the tab strip only appears once a
+                        // pane has more than one tab (New tab lives in the ⋮ menu).
+                        if (p.tabs.size > 1) PaneTabs(
                             pane = p,
                             paneActive = isActive,
                             onSelect = { index -> onActivate(i); p.selectTab(index) },
