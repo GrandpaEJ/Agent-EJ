@@ -7,6 +7,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [New Released]
 
+## [0.10.0] - 2026-12-26
+
+### Added
+- App manager: installed user/system apps, search/sort, permissions/components, signature SHA-256, backup APK + splits, `BACKUP .APKS`, uninstall prompt, root freeze/clear/force-stop
+- Process manager, logcat viewer, and PTY terminal with ROOT toggle (`su` probe, honest fallback to app shell)
+- File tools, archive tools, APK icon replacement and split install screens; per-pane browser tabs; file actions open Archive/APK-icon/Split-install/Media/PDF with the tapped path
+- FTP server and passive plaintext FTP client screens
+- In-app audio/video player and PDF viewer with archive-entry extraction and resource cleanup
+- MT parity matrix and emulator screenshot verification documented in `docs/MT_PARITY.md`
+
+
 ## [0.9.0] - 2026-11-29
 
 ### Added
