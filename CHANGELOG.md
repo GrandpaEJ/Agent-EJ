@@ -9,6 +9,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [New Released]
 
+## [0.18.0] - 2026-12-26
+
+### Added
+- Native archive tools: TAR/GZIP read/write with safe extraction (`archive_list`, `archive_extract`, `archive_create`, `gzip_compress`, `gzip_decompress`)
+- File utilities: streaming MD5/SHA-1/SHA-256/CRC-32 hashing, batch rename (prefix/suffix wrap the stem; extension stays last), chmod/chown, duplicate finder, disk usage, split/join
+- Process manager (`/proc` list/detail/signal) and PTY terminal engine (fork/exec, resize, timeout)
+- Native plaintext FTP server (PASV/EPSV/PORT, path sandbox) and passive FTP client (list/get/put/delete/rename/mkdir/pwd)
+- APK launcher icon replacement through manifest, `resources.arsc` and ZIP
+- MT parity tool registrations and schemas (143 tools total); CPU/RSS benchmark expanded to 32 cases
+
+### Fixed
+- `chmod_path` accepts octal modes as `755`, `0755` and `07777` (CLI `0644` caveat documented)
+- `batch_rename` suffix no longer lands after the extension
+
+### Changed
+- Test suite expanded to 39 tests (38 pass, 1 opt-in skip); MT parity matrix documented in `docs/MT_PARITY.md`
+
+
 ## [0.17.0] - 2026-11-29
 
 ### Added
