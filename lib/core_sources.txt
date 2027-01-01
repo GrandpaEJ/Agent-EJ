@@ -212,3 +212,16 @@ src/classfile/jar_to_dex.c
 src/classfile/jcf_attrs.c
 src/classfile/jvm_invoke.c
 src/classfile/jvm_indy.c
+src/decompile/dc_analyze.c
+src/decompile/dc_arrtype.c
+src/decompile/dc_array_insn.c
+src/decompile/dc_util.c
+src/decompile/dc_types.c
+src/decompile/dc_insn.c
+src/decompile/dc_insn_math.c
+src/decompile/dc_insn_mem.c
+src/decompile/dc_insn_call.c
+src/decompile/dc_method.c
+src/decompile/dc_class.c
+src/decompile/dc_dex.c
+src/decompile/dc_flow.c

@@ -76,6 +76,7 @@ char* execute_gzip_compress(cJSON* args);
 char* execute_gzip_decompress(cJSON* args);
 char* execute_dex_to_jar(cJSON* args);
 char* execute_jar_to_dex(cJSON* args);
+char* execute_decompile_java(cJSON* args);
 
 // Helpers
 int resolve_default_key_path(char *out, size_t cap);
