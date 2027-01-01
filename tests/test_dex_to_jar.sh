@@ -108,9 +108,9 @@ cat > "$SRC/com/ej/Fixture.smali" <<'SMALI'
 .method public static wide(JDF)J
     .registers 9
     add-long/2addr p0, p0
-    double-to-long v0, p3
+    double-to-long v0, p2
     add-long/2addr p0, v0
-    float-to-long v0, p5
+    float-to-long v0, p4
     add-long/2addr p0, v0
     return-wide p0
 .end method

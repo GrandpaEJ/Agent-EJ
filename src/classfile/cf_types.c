@@ -61,7 +61,7 @@ int cf_insn_use_kind(const smali_insn_t *ins, uint32_t reg, uint32_t regs,
     if (op >= 0x0e && op <= 0x11) {
         if (reg != a) return -1;
         if (op == 0x11) return CF_T_OBJ;
-        if (op == 0x0f) return cf_sig_ret_kind(method_sig, NULL);
+        if (op == 0x0f || op == 0x10) return cf_sig_ret_kind(method_sig, NULL);
         return CF_T_UNK;
     }
     if (op >= 0x12 && op <= 0x1c) {
@@ -169,9 +169,10 @@ int cf_insn_use_kind(const smali_insn_t *ins, uint32_t reg, uint32_t regs,
     return -1;
 }
 
-int cf_lookahead_kind(const smali_method_def_t *m, uint32_t from, uint32_t reg,
-                      uint32_t regs, uint32_t ins_count)
+static int lookahead_rec(const smali_method_def_t *m, uint32_t from, uint32_t reg,
+                         uint32_t regs, uint32_t ins_count, int depth)
 {
+    if (depth > 8) return 0;
     uint32_t i = from + 1;
     for (int steps = 0; i < m->insns_count && steps < 128; steps++) {
         const smali_insn_t *ins = &m->insns[i];
@@ -188,6 +189,18 @@ int cf_lookahead_kind(const smali_method_def_t *m, uint32_t from, uint32_t reg,
             i = t;
             continue;
         }
+        /* Propagate through register moves: move vD, vR -> follow vD. */
+        if (ins->op >= 0x01 && ins->op <= 0x09) {
+            uint32_t a = cf_reg(ins->vA, regs, ins_count);
+            uint32_t b = cf_reg(ins->vB, regs, ins_count);
+            if (b == reg) {
+                if (ins->op == 0x07 || ins->op == 0x08 || ins->op == 0x09) return CF_T_OBJ;
+                return lookahead_rec(m, i, a, regs, ins_count, depth + 1);
+            }
+            if (a == reg) return 0;
+            i++;
+            continue;
+        }
         int is_write = 0;
         int k = cf_insn_use_kind(ins, reg, regs, ins_count, m->signature, &is_write);
         if (k > 0) return k;
@@ -195,4 +208,10 @@ int cf_lookahead_kind(const smali_method_def_t *m, uint32_t from, uint32_t reg,
         i++;
     }
     return 0;
+}
+
+int cf_lookahead_kind(const smali_method_def_t *m, uint32_t from, uint32_t reg,
+                      uint32_t regs, uint32_t ins_count)
+{
+    return lookahead_rec(m, from, reg, regs, ins_count, 0);
 }

@@ -7,13 +7,13 @@
 #include <stdlib.h>
 #include <string.h>
 
-static char cf_err[256];
+char cf_err_buf[256];
 
-const char *cf_last_error(void) { return cf_err; }
+const char *cf_last_error(void) { return cf_err_buf; }
 
 static void set_err(const char *msg)
 {
-    snprintf(cf_err, sizeof(cf_err), "%s", msg ? msg : "");
+    snprintf(cf_err_buf, sizeof(cf_err_buf), "%s", msg ? msg : "");
 }
 
 #define FIELD_FLAG_MASK (0x0001u|0x0002u|0x0004u|0x0008u|0x0010u|0x0040u|0x0080u|0x1000u|0x4000u)
@@ -109,13 +109,14 @@ static int spec_from_class(cf_cp *cp, smali_class_def_t *c, cf_buf *out)
         uint32_t count = pass == 0 ? c->direct_method_count : c->virtual_method_count;
         for (uint32_t i = 0; i < count; i++) {
             if (cf_translate_method(cp, &list[i], &spec.methods[mi]) != 0) {
+                /* A non-abstract method without a body would be a corrupt
+                 * class file, so reject the whole class instead. */
+                if (getenv("EJ_CF_DEBUG"))
+                    fprintf(stderr, "cf: class %s skipped: method %s%s failed\n",
+                            spec.name ? spec.name : "?", list[i].name,
+                            list[i].signature ? list[i].signature : "()V");
                 set_err("method translation failed");
-                /* keep the method signature without code so the class stays usable */
-                memset(&spec.methods[mi], 0, sizeof(cf_method_spec));
-                spec.methods[mi].access = (uint16_t)list[i].access_flags;
-                spec.methods[mi].name = list[i].name;
-                spec.methods[mi].desc = list[i].signature ? list[i].signature : "()V";
-                spec.methods[mi].has_code = 0;
+                goto fail;
             }
             mi++;
         }
@@ -134,6 +135,18 @@ static int spec_from_class(cf_cp *cp, smali_class_def_t *c, cf_buf *out)
     for (int i = 0; i < spec.n_ifaces; i++) free((char *)spec.ifaces[i]);
     free(spec.ifaces);
     return rc;
+fail:
+    for (int i = 0; i < spec.n_methods; i++) cf_method_spec_free(&spec.methods[i]);
+    free(spec.methods);
+    for (uint32_t i = 0; i < c->static_field_count && i < nf; i++) {
+        if (spec.fields[i].has_const && spec.fields[i].const_kind == CF_T_OBJ &&
+            spec.fields[i].const_str)
+            free((char *)spec.fields[i].const_str);
+    }
+    free(spec.fields);
+    for (int i = 0; i < spec.n_ifaces; i++) free((char *)spec.ifaces[i]);
+    free(spec.ifaces);
+    return -1;
 }
 
 int dex_to_jar_add_zip(void *zw, const uint8_t *dex, size_t size,
