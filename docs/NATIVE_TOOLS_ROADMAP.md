@@ -9,7 +9,7 @@ acceptance tests. Each phase becomes its own small `src/<area>/` module with
 the usual rules (C11, ≤250 LOC/file, no globals, no external deps, core files
 listed in `lib/core_sources.txt`).
 
-## Current state (verified 2026-12-21)
+## Current state (verified 2027-01-01)
 
 | Area | Native C status |
 |---|---|
@@ -22,8 +22,9 @@ listed in `lib/core_sources.txt`).
 | ELF read-only parser / hardening report | done (`src/formats/elf/`) |
 | Signature-check killer, deobfuscation (R8 map + heuristics) | done (`src/android/sigkill/`, `src/android/smali/`) |
 | **Java source decompiler (jadx)** | **missing** |
-| **dex2jar (classfile writer)** | **missing** |
+| **DEX → JAR (classfile writer)** | done (`src/classfile/`, `dex_to_jar` tool; Java 5 class files, no StackMapTable) |
 | **jar2dex (classfile reader → DEX)** | **missing** |
+| **Class-file bytecode translation limits** | DEX→JVM is a register-to-locals linear translation; `fill-array-data` for arrays not created by `new-array`/`filled-new-array` in the same register, `invoke-polymorphic`/`invoke-custom` and method-handle constants are skipped |
 | **JAR / AAR archive aware tools** | partial (plain zip only) |
 | 9-patch decode/encode, adaptive icon rewrite | missing |
 | Root file manager / mount R/W | not native (platform restriction) |

@@ -335,6 +335,20 @@ and ZIP64 are not supported.
 `gzip_decompress` accepts concatenated members and validates each member's
 CRC-32 and ISIZE. `max_out=0` or an omitted value means 1 GiB.
 
+### DEX → JAR — `dex_to_jar`
+
+```bash
+./agent-ej tool dex_to_jar path="/tmp/classes.dex" out="/tmp/classes.jar"
+```
+
+Converts every class of a `.dex` image into a JVM `.class` file (major version
+49, no StackMapTable) inside a ZIP/JAR archive. Each class goes through the
+native DEX→Smali disassembler and the native smali parser, then a register to
+locals translator emits JVM bytecode (moves, arithmetic, conversions, fields,
+arrays, invokes, interface calls, branches, packed/sparse switches, try/catch
+tables, static `ConstantValue` fields). The output is readable by `javap` and
+loadable/run by a JVM. `jar_to_dex` is still on the roadmap.
+
 ### File utilities — hashes, rename, permissions, duplicates, usage, split/join
 
 ```bash
