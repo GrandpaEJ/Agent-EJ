@@ -131,6 +131,11 @@ void dc_split_class(const char *internal, char *simple, size_t scap,
                     char *pkg, size_t pcap);
 void dc_emit_head(dcsb *src, smali_class_def_t *c, const char *simple,
                   const char *pkg, int is_iface, int is_enum);
+int dc_class_relpath(const char *descriptor, char *out, size_t cap);
+
+/* dc_image.c */
+int dc_decompile_image(const uint8_t *buf, size_t sz, const char *out_dir,
+                       int *ncls, int *nskipc, int *nmet, int *nskipm);
 
 /* dc_enum.c */
 int dc_is_enum(const smali_class_def_t *c);

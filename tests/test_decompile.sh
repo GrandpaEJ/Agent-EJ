@@ -291,6 +291,31 @@ grep -q "enum Color" "$WORK/out/dc/Color.java" && grep -q "A, B;" "$WORK/out/dc/
 grep -q "static Color values()" "$WORK/out/dc/Color.java" \
     && fail "synthetic enum members emitted" || ok "synthetic enum members skipped"
 
+# multi-dex APK input
+mkdir -p "$SRC/extra"
+cat > "$SRC/extra/Extra.smali" <<'SMALI'
+.class public Ldc/Extra;
+.super Ljava/lang/Object;
+
+.method public static twice(I)I
+    .registers 2
+    mul-int/lit8 v0, p0, 0x2
+    return v0
+.end method
+SMALI
+if "$WORK/driver" asm "$SRC/extra" "$WORK/extra.dex"; then
+    if python3 -c "import sys, zipfile; z = zipfile.ZipFile(sys.argv[1], 'w'); z.write(sys.argv[2], 'classes.dex'); z.write(sys.argv[3], 'classes2.dex'); z.close()" "$WORK/app.apk" "$WORK/fixture.dex" "$WORK/extra.dex" 2>"$WORK/zip.log"; then
+        "$WORK/driver" dc "$WORK/app.apk" "$WORK/outapk" > "$WORK/dc_apk.txt" || true
+        grep -q "2 dex" "$WORK/dc_apk.txt" && ok "apk report: $(cat "$WORK/dc_apk.txt")" || fail "apk report: $(cat "$WORK/dc_apk.txt")"
+        [ -s "$WORK/outapk/dc/Extra.java" ] && [ -s "$WORK/outapk/dc/Color.java" ] \
+            && ok "apk multi-dex classes written" || fail "apk classes missing"
+    else
+        fail "cannot build fixture apk: $(head -2 "$WORK/zip.log")"
+    fi
+else
+    fail "extra fixture assemble failed"
+fi
+
 # error handling
 "$WORK/driver" dc "$WORK/nope.dex" "$WORK/o2" >/dev/null 2>&1 && fail "missing dex accepted" || ok "missing dex rejected"
 printf 'not a dex' > "$WORK/bad.dex"

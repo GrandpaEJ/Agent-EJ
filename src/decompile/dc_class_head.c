@@ -64,3 +64,37 @@ void dc_emit_head(dcsb *src, smali_class_def_t *c, const char *simple,
     }
     dcsb_add(src, " {\n");
 }
+
+/* Output path for a class descriptor: package dirs (sanitized) + Simple.java */
+int dc_class_relpath(const char *descriptor, char *out, size_t cap)
+{
+    size_t n = descriptor ? strlen(descriptor) : 0;
+    if (n < 3 || descriptor[0] != 'L' || descriptor[n - 1] != ';') return -1;
+    char internal[1024];
+    size_t m = n - 2;
+    if (m >= sizeof(internal)) return -1;
+    memcpy(internal, descriptor + 1, m);
+    internal[m] = '\0';
+    size_t j = 0;
+    char seg[256];
+    size_t sl = 0;
+    for (size_t i = 0; ; i++) {
+        char ch = internal[i];
+        if (ch == '/' || ch == '\0') {
+            seg[sl] = '\0';
+            char id[256];
+            dc_ident(seg, id, sizeof(id));
+            size_t l = strlen(id);
+            if (j + l + 8 >= cap) return -1;
+            memcpy(out + j, id, l);
+            j += l;
+            if (ch == '/') out[j++] = '/';
+            sl = 0;
+            if (ch == '\0') break;
+            continue;
+        }
+        if (sl + 1 < sizeof(seg)) seg[sl++] = ch;
+    }
+    strcpy(out + j, ".java");
+    return 0;
+}
