@@ -131,12 +131,12 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 adb shell appops set org.agentej.android MANAGE_EXTERNAL_STORAGE allow
 ```
 
-The debug build in the tree was produced on 2026-11-29: APK at
-`app/build/outputs/apk/debug/app-debug.apk` (**14,600,601 bytes**), signed with
+The debug build in the tree was produced on 2026-12-26: APK at
+`app/build/outputs/apk/debug/app-debug.apk` (**12,761,233 bytes**), signed with
 the v2 scheme (debug certificate SHA-256
 `4b4dfb3686ee4787494833ebf23041d4d742d162380be84f5d712587cfaa93b2`). The
-installed package reports versionName `0.9.0`, versionCode `9`; `am start -W`
-returned `Status: ok` on `emulator-5554` after installing the current APK.
+manifest reports versionName `0.10.0`, versionCode `10`; `apksigner verify
+--verbose` reports v2 `true`.
 
 ## Verified on device / emulator
 
@@ -145,11 +145,12 @@ remaining rows were verified in an earlier device round.
 
 | Check | Result |
 |-------|--------|
-| Gradle debug build | APK at `app/build/outputs/apk/debug/app-debug.apk`, 14,600,601 bytes |
+| Gradle debug build | APK at `app/build/outputs/apk/debug/app-debug.apk`, 12,761,233 bytes (2026-12-26, versionName 0.10.0 / versionCode 10) |
 | APK signature | `apksigner` v2 `true` (v1/v3/v3.1/v4 false); debug cert SHA-256 `4b4dfb36…cfaa93b2` |
 | JNI exports | `nm -D` finds the earlier seven (`metricsRead`, `sysinfoRead`, `elfReport`, `verifyApk`, `dexStats`, `dexRefs`, `dexDiff`) plus `procList`/`procInfo`/`procKill`, `term*`, `archive*`/`gzip*`, `hashFile`/`batchRename`/`chmodPath`/`chownPath`/`findDuplicates`/`diskUsage`/`splitFile`/`joinFile`, `ftp*` (server and client), `apkIcon*` |
 | Emulator launch | Installed the current APK (lastUpdate 23:40) and launched `MainActivity` (`Status: ok`); emulator `emulator-5554` |
 | Screenshot-verified screens | App manager, Processes, Terminal (PTY `id`), File tools, Archive, FTP server, Diagnostics, drawer/tabs, single-pane MT-style list |
+
 | Not individually screenshot-verified | FTP client, APK icon, Split install, Logcat |
 | Verify / ELF screens | Compiled into the APK; routes not individually opened in the smoke run |
 | Browser listing | 18 items in `/storage/emulated/0` |
@@ -161,7 +162,7 @@ remaining rows were verified in an earlier device round.
 | Sign | `apksigner verify -v` → v2 `true`, v3 `true`, zipalign `-c 4` OK |
 | Native MT-parity tests | `./tests/run_all.sh`: 39 found, 38 pass, 0 fail, 1 skip (opt-in tracer) |
 
-The screenshots predate the final 14.6 MB rebuild; the Terminal ROOT toggle
+The screenshots are from the 2026-11-29 parity build; the Terminal ROOT toggle
 and the App Manager BACKUP .APKS control were added after those captures.
 
 ## JNI and screens
