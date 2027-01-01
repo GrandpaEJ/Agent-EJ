@@ -113,10 +113,8 @@ char *dc_class_source(smali_class_def_t *c, int *n_methods, int *n_skipped,
     if (n_methods) *n_methods = 0;
     if (n_skipped) *n_skipped = 0;
     if (!c || !c->descriptor) return NULL;
-    if (c->super_class && strcmp(c->super_class, "Ljava/lang/Enum;") == 0) {
-        snprintf(why, whycap, "enum class");
-        return NULL;
-    }
+    (void)why;
+    (void)whycap;
     const char *d = c->descriptor;
     size_t dl = strlen(d);
     if (dl < 3 || d[0] != 'L' || d[dl - 1] != ';') return NULL;
@@ -126,75 +124,26 @@ char *dc_class_source(smali_class_def_t *c, int *n_methods, int *n_skipped,
     memcpy(internal, d + 1, il);
     internal[il] = '\0';
     char simple[256], pkg[512];
-    const char *slash = strrchr(internal, '/');
-    if (slash) {
-        char rawsimple[256];
-        snprintf(rawsimple, sizeof(rawsimple), "%s", slash + 1);
-        dc_ident(rawsimple, simple, sizeof(simple));
-        size_t pl = (size_t)(slash - internal);
-        if (pl >= sizeof(pkg)) pl = sizeof(pkg) - 1;
-        memcpy(pkg, internal, pl);
-        pkg[pl] = '\0';
-        for (size_t i = 0; i < pl; i++) if (pkg[i] == '/') pkg[i] = '.';
-    } else {
-        dc_ident(internal, simple, sizeof(simple));
-        pkg[0] = '\0';
-    }
     int is_iface = (c->access_flags & 0x0200) != 0;
+    int is_enum = dc_is_enum(c);
+    dc_split_class(internal, simple, sizeof(simple), pkg, sizeof(pkg));
     dcsb src = {0};
-    if (pkg[0]) dcsb_add(&src, "package %s;\n\n", pkg);
-    dcsb_add(&src, "// Decompiled by Agent EJ\npublic ");
-    if (!is_iface && (c->access_flags & 0x0010)) dcsb_add(&src, "final ");
-    if (!is_iface && (c->access_flags & 0x0400)) dcsb_add(&src, "abstract ");
-    if (is_iface) dcsb_add(&src, "interface %s", simple);
-    else {
-        dcsb_add(&src, "class %s", simple);
-        if (c->super_class && strcmp(c->super_class, "Ljava/lang/Object;") != 0) {
-            char sup[512];
-            size_t n = strlen(c->super_class);
-            char tmp[512];
-            if (n >= 3 && c->super_class[0] == 'L') {
-                size_t m = n - 2;
-                if (m >= sizeof(tmp)) m = sizeof(tmp) - 1;
-                memcpy(tmp, c->super_class + 1, m);
-                tmp[m] = '\0';
-                dc_jname(tmp, sup, sizeof(sup));
-                dcsb_add(&src, " extends %s", sup);
-            } else {
-                dc_jtype(c->super_class, sup, sizeof(sup));
-                dcsb_add(&src, " extends %s", sup);
-            }
-        }
-    }
-    if (c->interface_count) {
-        dcsb_add(&src, is_iface ? " extends " : " implements ");
-        for (uint32_t i = 0; i < c->interface_count; i++) {
-            char it[512];
-            size_t n = strlen(c->interfaces[i]);
-            char tmp[512];
-            if (n >= 3 && c->interfaces[i][0] == 'L') {
-                size_t m = n - 2;
-                if (m >= sizeof(tmp)) m = sizeof(tmp) - 1;
-                memcpy(tmp, c->interfaces[i] + 1, m);
-                tmp[m] = '\0';
-                dc_jname(tmp, it, sizeof(it));
-            } else {
-                dc_jtype(c->interfaces[i], it, sizeof(it));
-            }
-            dcsb_add(&src, "%s%s", i ? ", " : "", it);
-        }
-    }
-    dcsb_add(&src, " {\n");
+    dc_emit_head(&src, c, simple, pkg, is_iface, is_enum);
+    if (is_enum) dc_enum_constants(c, &src);
     int nf = 0;
-    for (uint32_t i = 0; i < c->static_field_count; i++)
-        nf += emit_field(&src, &c->static_fields[i], is_iface);
+    for (uint32_t i = 0; i < c->static_field_count; i++) {
+        const smali_field_def_t *f = &c->static_fields[i];
+        if (is_enum && (dc_enum_is_const(f) || (f->name && strcmp(f->name, "$VALUES") == 0)))
+            continue;
+        nf += emit_field(&src, f, is_iface);
+    }
     for (uint32_t i = 0; i < c->instance_field_count; i++)
         nf += emit_field(&src, &c->instance_fields[i], 0);
     if (nf) dcsb_add(&src, "\n");
     int nm = 0, ns = 0;
     /* static initializer */
     dcsb cl = {0};
-    for (uint32_t i = 0; i < c->direct_method_count; i++) {
+    for (uint32_t i = 0; !is_enum && i < c->direct_method_count; i++) {
         smali_method_def_t *m = &c->direct_methods[i];
         if (!m->name || strcmp(m->name, "<clinit>") != 0) continue;
         int before = ns;
@@ -213,6 +162,7 @@ char *dc_class_source(smali_class_def_t *c, int *n_methods, int *n_skipped,
         for (uint32_t i = 0; i < count; i++) {
             smali_method_def_t *m = &list[i];
             if (m->name && strcmp(m->name, "<clinit>") == 0) continue;
+            if (is_enum && dc_enum_skip_method(m)) continue;
             emit_method_body_text(&src, c, simple, m, &nm, &ns);
             dcsb_add(&src, "\n");
         }

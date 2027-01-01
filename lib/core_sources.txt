@@ -225,3 +225,5 @@ src/decompile/dc_method.c
 src/decompile/dc_class.c
 src/decompile/dc_dex.c
 src/decompile/dc_flow.c
+src/decompile/dc_class_head.c
+src/decompile/dc_enum.c

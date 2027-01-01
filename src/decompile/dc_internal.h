@@ -126,6 +126,18 @@ typedef struct {
     int n_methods, n_skipped_methods;
 } dc_class;
 
+/* dc_class_head.c */
+void dc_split_class(const char *internal, char *simple, size_t scap,
+                    char *pkg, size_t pcap);
+void dc_emit_head(dcsb *src, smali_class_def_t *c, const char *simple,
+                  const char *pkg, int is_iface, int is_enum);
+
+/* dc_enum.c */
+int dc_is_enum(const smali_class_def_t *c);
+int dc_enum_is_const(const smali_field_def_t *f);
+int dc_enum_skip_method(const smali_method_def_t *m);
+void dc_enum_constants(const smali_class_def_t *c, dcsb *out);
+
 /* Returns malloc'd Java source, or NULL when the class is not supported. */
 char *dc_class_source(smali_class_def_t *c, int *n_methods,
                       int *n_skipped_methods, char *why, size_t whycap);

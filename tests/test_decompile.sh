@@ -194,8 +194,82 @@ cat > "$SRC/dc/Fixture.smali" <<'SMALI'
     sget-object v0, Ljava/lang/System;->out:Ljava/io/PrintStream;
     sget v1, Ldc/Fixture;->counter:I
     invoke-virtual {v0, v1}, Ljava/io/PrintStream;->println(I)V
+    sget-object v0, Ljava/lang/System;->out:Ljava/io/PrintStream;
+    sget-object v1, Ldc/Color;->B:Ldc/Color;
+    invoke-virtual {v1}, Ldc/Color;->nameLen()I
+    move-result v3
+    invoke-virtual {v0, v3}, Ljava/io/PrintStream;->println(I)V
     return-void
 .end method
+SMALI
+
+cat > "$SRC/dc/Color.smali" <<'SMALI'
+.class public final enum Ldc/Color;
+.super Ljava/lang/Enum;
+
+.field public static final enum A:Ldc/Color;
+
+.field public static final enum B:Ldc/Color;
+
+.field private static final synthetic $VALUES:[Ldc/Color;
+
+.method static constructor <clinit>()V
+    .registers 3
+    new-instance v0, Ldc/Color;
+    const-string v1, "A"
+    const/4 v2, 0x0
+    invoke-direct {v0, v1, v2}, Ldc/Color;-><init>(Ljava/lang/String;I)V
+    sput-object v0, Ldc/Color;->A:Ldc/Color;
+    new-instance v0, Ldc/Color;
+    const-string v1, "B"
+    const/4 v2, 0x1
+    invoke-direct {v0, v1, v2}, Ldc/Color;-><init>(Ljava/lang/String;I)V
+    sput-object v0, Ldc/Color;->B:Ldc/Color;
+    const/4 v0, 0x2
+    new-array v0, v0, [Ldc/Color;
+    sget-object v1, Ldc/Color;->A:Ldc/Color;
+    const/4 v2, 0x0
+    aput-object v1, v0, v2
+    sget-object v1, Ldc/Color;->B:Ldc/Color;
+    const/4 v2, 0x1
+    aput-object v1, v0, v2
+    sput-object v0, Ldc/Color;->$VALUES:[Ldc/Color;
+    return-void
+.end method
+
+.method private constructor <init>(Ljava/lang/String;I)V
+    .registers 3
+    invoke-direct {p0, p1, p2}, Ljava/lang/Enum;-><init>(Ljava/lang/String;I)V
+    return-void
+.end method
+
+.method public static values()[Ldc/Color;
+    .registers 1
+    sget-object v0, Ldc/Color;->$VALUES:[Ldc/Color;
+    invoke-virtual {v0}, [Ldc/Color;->clone()Ljava/lang/Object;
+    move-result-object v0
+    check-cast v0, [Ldc/Color;
+    return-object v0
+.end method
+
+.method public static valueOf(Ljava/lang/String;)Ldc/Color;
+    .registers 2
+    const-class v0, Ldc/Color;
+    invoke-static {v0, p0}, Ljava/lang/Enum;->valueOf(Ljava/lang/Class;Ljava/lang/String;)Ljava/lang/Enum;
+    move-result-object p0
+    check-cast p0, Ldc/Color;
+    return-object p0
+.end method
+
+.method public nameLen()I
+    .registers 2
+    invoke-virtual {p0}, Ldc/Color;->name()Ljava/lang/String;
+    move-result-object v0
+    invoke-virtual {v0}, Ljava/lang/String;->length()I
+    move-result v0
+    return v0
+.end method
+
 SMALI
 
 FAIL=0
@@ -212,6 +286,10 @@ grep -q "class Fixture" "$WORK/out/dc/Fixture.java" \
     && grep -q "packed-switch\|switch (" "$WORK/out/dc/Fixture.java" \
     && ok "source structure" || fail "source missing expected members"
 grep -q "ArithmeticException" "$WORK/out/dc/Fixture.java" && ok "catch translated" || fail "no catch"
+grep -q "enum Color" "$WORK/out/dc/Color.java" && grep -q "A, B;" "$WORK/out/dc/Color.java" \
+    && ok "enum class emitted" || fail "enum not emitted"
+grep -q "static Color values()" "$WORK/out/dc/Color.java" \
+    && fail "synthetic enum members emitted" || ok "synthetic enum members skipped"
 
 # error handling
 "$WORK/driver" dc "$WORK/nope.dex" "$WORK/o2" >/dev/null 2>&1 && fail "missing dex accepted" || ok "missing dex rejected"
@@ -227,13 +305,13 @@ for cand in java "$HOME/.local/opt/jdk-21/bin/java" /usr/lib/jvm/default/bin/jav
 done
 if [ -n "$JAVAC" ] && [ -n "$JAVA" ]; then
     mkdir -p "$WORK/cls"
-    if "$JAVAC" -d "$WORK/cls" "$WORK/out/dc/Fixture.java" > "$WORK/javac.log" 2>&1; then
+    if "$JAVAC" -d "$WORK/cls" "$WORK/out/dc/Fixture.java" "$WORK/out/dc/Color.java" > "$WORK/javac.log" 2>&1; then
         ok "javac compiles decompiled source"
     else
         fail "javac failed: $(head -3 "$WORK/javac.log")"
     fi
     if "$JAVA" -cp "$WORK/cls" dc.Fixture > "$WORK/run.txt" 2>"$WORK/run.err"; then
-        printf '5\n81\nzero\none\nbig\n25\n-1\n7\nv=ab\n7\n' > "$WORK/expect.txt"
+        printf '5\n81\nzero\none\nbig\n25\n-1\n7\nv=ab\n7\n1\n' > "$WORK/expect.txt"
         diff -q "$WORK/expect.txt" "$WORK/run.txt" >/dev/null \
             && ok "runtime output matches" \
             || fail "runtime differs: $(tr '\n' ' ' < "$WORK/run.txt")"
