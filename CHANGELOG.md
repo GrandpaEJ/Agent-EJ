@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [New Released]
 
+## [0.22.0] - 2027-01-01
+
+### Added
+- decompile_java: multi-dex APK/ZIP input (every classes*.dex entry)
+
+
 ## [0.21.0] - 2027-01-01
 
 ### Added
