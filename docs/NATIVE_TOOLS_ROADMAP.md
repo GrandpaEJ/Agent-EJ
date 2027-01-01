@@ -87,9 +87,10 @@ generic sneaky-throw helper), `dc_class.c` (top-level class per DEX class,
 fields, constructors, static initializer helper), `dc_dex.c` driver and tool
 `decompile_java`. Verified: decompiled `T`/`T2`-style fixtures compile with
 `javac` and run with the same output as the original classes. Enums are emitted as `enum` types with constants in declaration order
-(recovered from `<clinit>`) and compiler-generated members skipped. Remaining:
-loop/if pretty-printing instead of the state machine, annotations, enum
-constructor arguments and constant bodies.
+(recovered from `<clinit>`) and compiler-generated members skipped. Branched constructors decompile when the `super()`/`this()` call is the first
+instruction. Remaining: loop/if pretty-printing instead of the state machine,
+annotations, enum constructor arguments and constant bodies, constructors whose
+`this(...)` argument is computed before the call.
 
 Order inside the phase: IR + CFG → emit straight-line methods → branches →
 loops/switch → try/catch → type recovery.

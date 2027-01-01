@@ -382,6 +382,7 @@ file per DEX class, package directories from the descriptor). Each class is disa
 canonical register variables and a CFG-driven state machine (if/loops/switch
 and try/catch ranges are structurable and compile), with numeric casts,
 `String` concatenation chains, arrays (`fill-array-data`), fields, constructors
+(including branched ones whose `super()`/`this()` call is the first instruction)
 and static initializers. `move-exception` catch handlers use an
 `instanceof` chain plus a generic `throws T` helper so checked exceptions do
 not break compilation. Output compiles with `javac` and runs with the same
