@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [New Released]
 
+## [0.23.0] - 2027-01-01
+
+### Added
+- Decompiler: branched constructors (hoisted super()/this())
+
+
 ## [0.22.0] - 2027-01-01
 
 ### Added
