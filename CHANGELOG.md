@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [New Released]
 
+## [0.19.0] - 2027-01-01
+
+### Added
+- Native jar_to_dex: JVM classfile to DEX bridge (src/classfile/)
+
+
 ## [0.18.0] - 2027-01-01
 
 ### Added
