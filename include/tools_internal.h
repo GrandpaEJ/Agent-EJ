@@ -74,6 +74,7 @@ char* execute_archive_extract(cJSON* args);
 char* execute_archive_create(cJSON* args);
 char* execute_gzip_compress(cJSON* args);
 char* execute_gzip_decompress(cJSON* args);
+char* execute_dex_to_jar(cJSON* args);
 
 // Helpers
 int resolve_default_key_path(char *out, size_t cap);
