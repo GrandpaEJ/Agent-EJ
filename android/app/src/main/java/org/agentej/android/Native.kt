@@ -87,6 +87,8 @@ object Native {
     external fun dexToSmaliDir(archive: String, entry: String?, outDir: String): String
     /** One DEX file -> a JAR of JVM class files (native classfile writer). */
     external fun dexToJar(input: String, output: String): String
+    /** A JAR (or one .class file) -> a DEX assembled by the native smali assembler. */
+    external fun jarToDex(input: String, output: String): String
     external fun readBytes(path: String, offset: Long, max: Int): ByteArray?
 
     // apk

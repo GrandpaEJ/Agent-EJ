@@ -24,6 +24,7 @@ enum class Act(val label: String) {
     DEX_BROWSE("Dex editor"),
     DEX2SMALI("Dex2Smali"),
     DEX_TO_JAR("Dex → JAR"),
+    JAR_TO_DEX("JAR → DEX"),
     DEX_REPAIR("Repair dex"),
     DEX_INFO("Dex property"),
     ELF("ELF analyzer"),
@@ -94,7 +95,7 @@ object FileKinds {
             DirHint.SMALI -> listOf(Act.ASSEMBLE, Act.DEOBF, Act.COMPRESS)
             DirHint.PLAIN -> if (inArchive) emptyList() else listOf(Act.COMPRESS)
         }
-        FileKind.ARCHIVE -> listOf(Act.ARCHIVE, Act.ARCHIVE_TOOLS, Act.HEX)
+        FileKind.ARCHIVE -> listOf(Act.ARCHIVE, Act.ARCHIVE_TOOLS, Act.JAR_TO_DEX, Act.HEX)
         FileKind.IMAGE -> listOf(Act.IMAGE, Act.EXTERNAL, Act.HEX)
         FileKind.AUDIO, FileKind.VIDEO, FileKind.PDF -> if (inArchive) listOf(Act.HEX)
             else listOf(Act.EXTERNAL, Act.HEX)
