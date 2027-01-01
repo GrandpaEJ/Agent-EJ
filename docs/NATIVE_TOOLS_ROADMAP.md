@@ -21,7 +21,7 @@ listed in `lib/core_sources.txt`).
 | Smali → DEX | done (`src/android/smali/`) |
 | ELF read-only parser / hardening report | done (`src/formats/elf/`) |
 | Signature-check killer, deobfuscation (R8 map + heuristics) | done (`src/android/sigkill/`, `src/android/smali/`) |
-| **Java source decompiler (jadx)** | **partial — first pass** (`src/decompile/`, `decompile_java` CLI tool; typed registers, CFG state-machine structuring, if/loops/switch/try-catch, `StringBuilder` chains, arrays, inner classes, lambda synthetic classes, Java enums) |
+| **Java source decompiler (jadx)** | **partial — first pass** (`src/decompile/`, `decompile_java` CLI tool for `.dex` and multi-dex `.apk`/`.zip`; typed registers, CFG state-machine structuring, if/loops/switch/try-catch, `StringBuilder` chains, arrays, inner classes, lambda synthetic classes, Java enums) |
 | **DEX → JAR (classfile writer)** | done (`src/classfile/`, `dex_to_jar` CLI tool + Android **Dex → JAR** file action; Java 5 class files, no StackMapTable) |
 | **JAR → DEX (classfile reader)** | done (`src/classfile/`, `jar_to_dex` CLI tool + Android **JAR → DEX** file action; `StringConcatFactory` indy rewritten to `StringBuilder`, `multianewarray` via `Array.newInstance`; lambdas/other indy skipped) |
 | **Class-file bytecode translation limits** | DEX→JVM is a register-to-locals linear translation; `fill-array-data` for arrays not created by `new-array`/`filled-new-array` in the same register, `invoke-polymorphic`/`invoke-custom` and method-handle constants are skipped |

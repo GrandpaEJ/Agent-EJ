@@ -371,11 +371,14 @@ Classes using lambdas/method references (other `invokedynamic` bootstraps),
 
 ```bash
 ./agent-ej tool decompile_java path="/tmp/classes.dex" out="/tmp/java_out"
+
+# APK / ZIP: every classes*.dex entry lands in the same tree
+./agent-ej tool decompile_java path="/tmp/app.apk" out="/tmp/app_java"
 ```
 
-Decompiles every class of a `.dex` image into a Java source tree under `out`
-(one top-level `.java` file per DEX class, package directories from the
-descriptor). Each class is disassembled to smali, lifted through typed
+Decompiles every class of a `.dex` image — or of every `classes*.dex` entry
+of an `.apk`/`.zip` — into a Java source tree under `out` (one top-level `.java`
+file per DEX class, package directories from the descriptor). Each class is disassembled to smali, lifted through typed
 canonical register variables and a CFG-driven state machine (if/loops/switch
 and try/catch ranges are structurable and compile), with numeric casts,
 `String` concatenation chains, arrays (`fill-array-data`), fields, constructors
