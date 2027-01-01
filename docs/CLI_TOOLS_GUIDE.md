@@ -347,7 +347,25 @@ native DEX→Smali disassembler and the native smali parser, then a register to
 locals translator emits JVM bytecode (moves, arithmetic, conversions, fields,
 arrays, invokes, interface calls, branches, packed/sparse switches, try/catch
 tables, static `ConstantValue` fields). The output is readable by `javap` and
-loadable/run by a JVM. `jar_to_dex` is still on the roadmap.
+loadable/run by a JVM.
+
+### JAR → DEX — `jar_to_dex`
+
+```bash
+./agent-ej tool jar_to_dex path="/tmp/classes.jar" out="/tmp/classes.dex"
+./agent-ej tool jar_to_dex path="/tmp/Foo.class" out="/tmp/foo.dex"
+```
+
+Converts every `.class` entry of a JAR (or a single `.class` file) back to DEX.
+Each class is parsed with the native classfile reader, its JVM bytecode is
+decoded and translated to smali with an operand-stack simulation, then
+assembled by the native smali assembler. `StringConcatFactory.makeConcat*`
+`invokedynamic` calls are rewritten to `StringBuilder` chains and
+`multianewarray` is desugared through `java.lang.reflect.Array.newInstance`.
+Classes using lambdas/method references (other `invokedynamic` bootstraps),
+`jsr`/`ret` or method-handle constants are skipped and counted in the report
+(`N classes, M skipped, K dex`). The output DEX round-trips through
+`dex_to_jar` and loads on a JVM (`-Xverify:all`).
 
 ### File utilities — hashes, rename, permissions, duplicates, usage, split/join
 

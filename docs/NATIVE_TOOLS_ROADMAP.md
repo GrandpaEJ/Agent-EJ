@@ -23,7 +23,7 @@ listed in `lib/core_sources.txt`).
 | Signature-check killer, deobfuscation (R8 map + heuristics) | done (`src/android/sigkill/`, `src/android/smali/`) |
 | **Java source decompiler (jadx)** | **missing** |
 | **DEX → JAR (classfile writer)** | done (`src/classfile/`, `dex_to_jar` CLI tool + Android **Dex → JAR** file action; Java 5 class files, no StackMapTable) |
-| **jar2dex (classfile reader → DEX)** | **missing** |
+| **JAR → DEX (classfile reader)** | done (`src/classfile/`, `jar_to_dex` CLI tool + Android **JAR → DEX** file action; `StringConcatFactory` indy rewritten to `StringBuilder`, `multianewarray` via `Array.newInstance`; lambdas/other indy skipped) |
 | **Class-file bytecode translation limits** | DEX→JVM is a register-to-locals linear translation; `fill-array-data` for arrays not created by `new-array`/`filled-new-array` in the same register, `invoke-polymorphic`/`invoke-custom` and method-handle constants are skipped |
 | **JAR / AAR archive aware tools** | partial (plain zip only) |
 | 9-patch decode/encode, adaptive icon rewrite | missing |
@@ -55,8 +55,10 @@ The smallest missing payload (NP Manager's "dex→jar" / "jar→dex").
 2. `dex_to_jar.c` + tool `dex_to_jar` — one or every `classesN.dex` → `.jar`
    (ZIP store/deflate, deterministic timestamps like `zip_create`).
 3. `classfile_read.c` + `jar_to_dex.c` + tool `jar_to_dex` — parse `.class`,
-   map bytecode back to DEX through the existing smali/DEX writer.
-4. Android: file action **Dex → JAR** and **JAR → DEX** on `.dex`/`.apk`/`.jar`.
+   map bytecode back to DEX through the existing smali/DEX writer. Done in
+   `jcf_*.c` (classfile reader), `jvm_*.c` (bytecode decoder + smali emitter)
+   and `jar_to_dex.c`; needs `jar_to_dex` in the CLI and the app.
+4. Android: file action **Dex → JAR** and **JAR → DEX** on `.dex`/`.apk`/`.jar`. Done.
 
 Acceptance: a round-trip `dex → jar → dex` produces a loading DEX (run
 `dexdump -d` / `dalvikvm -c`), and `javap -p -c` can read the written class
