@@ -198,3 +198,17 @@ src/classfile/dex_to_jar.c
 src/classfile/cf_flowtype.c
 src/classfile/cf_refs.c
 src/classfile/cf_ops_array.c
+src/classfile/jcf_read.c
+src/classfile/jcf_cp.c
+src/classfile/jvm_decode.c
+src/classfile/jvm_state.c
+src/classfile/jvm_emit.c
+src/classfile/jvm_emit_flow.c
+src/classfile/jvm_emit_math.c
+src/classfile/jvm_emit_ref.c
+src/classfile/jvm_method.c
+src/classfile/jcf_emit.c
+src/classfile/jar_to_dex.c
+src/classfile/jcf_attrs.c
+src/classfile/jvm_invoke.c
+src/classfile/jvm_indy.c

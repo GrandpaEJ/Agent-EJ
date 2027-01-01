@@ -47,7 +47,8 @@ static const ext_entry ext_table[] = {
     { "archive_create",   execute_archive_create   },
     { "gzip_compress",    execute_gzip_compress    },
     { "gzip_decompress",  execute_gzip_decompress  },
-    { "dex_to_jar",       execute_dex_to_jar       }
+    { "dex_to_jar",       execute_dex_to_jar       },
+    { "jar_to_dex",       execute_jar_to_dex       }
 };
 
 char *tools_execute_ext(const char *name, cJSON *args)
