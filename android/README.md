@@ -67,7 +67,9 @@ central directory itself, and signing is the C pipeline
   **Dex → JAR** converts a `.dex` file to a JAR of JVM class files next to it
   (`Native.dexToJar` → `dex_to_jar` in `src/classfile/`); **JAR → DEX**
   converts a JAR (or one `.class` file) to DEX next to it (`Native.jarToDex` →
-  `jar_to_dex` in `src/classfile/`);
+  `jar_to_dex` in `src/classfile/`); **Dex → Java** decompiles a `.dex` to a
+  Java source tree in `/sdcard/EJ/projects/<name>_java` (`Native.decompileJava`
+  → `decompile_dex` in `src/decompile/`);
   multi-dex editor with save-back, search, strings and a recently-opened list
 - Native ELF viewer (`.so`/`.elf`/`.o` or an archive entry): report, sections,
   symbols and `DT_NEEDED`

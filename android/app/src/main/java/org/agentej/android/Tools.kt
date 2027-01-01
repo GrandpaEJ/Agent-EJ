@@ -17,7 +17,7 @@ data class JobResult(val rc: Rc, val output: String?)
  */
 object Tools {
     val jobs = setOf(
-        Act.DECODE, Act.SIGN, Act.REPAIR_APK, Act.SIGKILL, Act.MERGE, Act.DEX2SMALI, Act.DEX_TO_JAR, Act.JAR_TO_DEX, Act.DEX_REPAIR,
+        Act.DECODE, Act.SIGN, Act.REPAIR_APK, Act.SIGKILL, Act.MERGE, Act.DEX2SMALI, Act.DEX_TO_JAR, Act.DEX_TO_JAVA, Act.JAR_TO_DEX, Act.DEX_REPAIR,
         Act.AXML_ENCODE, Act.AXML_REPAIR, Act.ARSC_TOML, Act.BUILD, Act.ASSEMBLE, Act.DEOBF, Act.COMPRESS
     )
 
@@ -30,6 +30,7 @@ object Tools {
         Act.MERGE -> "Merging splits"
         Act.DEX2SMALI -> "Disassembling"
         Act.DEX_TO_JAR -> "Converting to JAR"
+        Act.DEX_TO_JAVA -> "Decompiling to Java"
         Act.JAR_TO_DEX -> "Converting to DEX"
         Act.BUILD -> "Building"
         Act.ASSEMBLE -> "Assembling"
@@ -55,6 +56,7 @@ object Tools {
                 JobResult(rc(Native.dexToSmaliDir(t.archive ?: p, t.entry, out)), out)
             }
             Act.DEX_TO_JAR -> Outputs.beside(p, "$b.jar").let { JobResult(rc(Native.dexToJar(p, it)), it) }
+            Act.DEX_TO_JAVA -> Outputs.inWorkspace(Workspace.projects, "${b}_java").let { JobResult(rc(Native.decompileJava(p, it)), it) }
             Act.JAR_TO_DEX -> Outputs.beside(p, "$b.dex").let { JobResult(rc(Native.jarToDex(p, it)), it) }
             Act.DEX_REPAIR -> Outputs.beside(p, "${b}_repaired.dex").let { JobResult(rc(Native.dexRepair(p, it)), it) }
             Act.AXML_REPAIR -> Outputs.beside(p, "${b}_repaired.xml").let { JobResult(rc(Native.axmlRepair(p, it)), it) }
