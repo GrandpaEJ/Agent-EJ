@@ -7,6 +7,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [New Released]
 
+## [0.15.0] - 2027-01-01
+
+### Added
+- Dex → JAR file action (native classfile bridge) in EJ Manager
+
+
 ## [0.14.0] - 2026-12-21
 
 ### Added
