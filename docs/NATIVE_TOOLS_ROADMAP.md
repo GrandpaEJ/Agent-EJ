@@ -21,7 +21,7 @@ listed in `lib/core_sources.txt`).
 | Smali → DEX | done (`src/android/smali/`) |
 | ELF read-only parser / hardening report | done (`src/formats/elf/`) |
 | Signature-check killer, deobfuscation (R8 map + heuristics) | done (`src/android/sigkill/`, `src/android/smali/`) |
-| **Java source decompiler (jadx)** | **missing** |
+| **Java source decompiler (jadx)** | **partial — first pass** (`src/decompile/`, `decompile_java` CLI tool; typed registers, CFG state-machine structuring, if/loops/switch/try-catch, `StringBuilder` chains, arrays, inner classes, lambda synthetic classes; enums skipped) |
 | **DEX → JAR (classfile writer)** | done (`src/classfile/`, `dex_to_jar` CLI tool + Android **Dex → JAR** file action; Java 5 class files, no StackMapTable) |
 | **JAR → DEX (classfile reader)** | done (`src/classfile/`, `jar_to_dex` CLI tool + Android **JAR → DEX** file action; `StringConcatFactory` indy rewritten to `StringBuilder`, `multianewarray` via `Array.newInstance`; lambdas/other indy skipped) |
 | **Class-file bytecode translation limits** | DEX→JVM is a register-to-locals linear translation; `fill-array-data` for arrays not created by `new-array`/`filled-new-array` in the same register, `invoke-polymorphic`/`invoke-custom` and method-handle constants are skipped |
@@ -77,6 +77,18 @@ jadx-class output, layered so each piece is testable on its own:
 | Types | `decompile/types.c` | primitive/array/object inference, generics from signatures, lambda/enum hints |
 | Emit | `decompile/java_emit.c` | Java source with annotations, fields, methods, inner classes |
 | Driver | `decompile/*.c` + tool `decompile_java` | `.dex`/`.apk` → `.java` tree; optional single class |
+
+**First pass implemented** (`src/decompile/`, 2027-01-01): `dc_analyze.c`
+(register kinds via the classfile dataflow + array-descriptor dataflow),
+`dc_insn*.c` (move/const/field/array/arith/invoke lifting), `dc_method.c` +
+`dc_flow.c` (typed register variables, basic blocks, state-machine
+structuring, packed/sparse switch, try/catch with `instanceof` dispatch and a
+generic sneaky-throw helper), `dc_class.c` (top-level class per DEX class,
+fields, constructors, static initializer helper), `dc_dex.c` driver and tool
+`decompile_java`. Verified: decompiled `T`/`T2`-style fixtures compile with
+`javac` and run with the same output as the original classes. Remaining:
+enums (skipped class), loop/if pretty-printing instead of the state machine,
+annotations, Android action.
 
 Order inside the phase: IR + CFG → emit straight-line methods → branches →
 loops/switch → try/catch → type recovery.

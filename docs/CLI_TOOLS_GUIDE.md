@@ -367,6 +367,26 @@ Classes using lambdas/method references (other `invokedynamic` bootstraps),
 (`N classes, M skipped, K dex`). The output DEX round-trips through
 `dex_to_jar` and loads on a JVM (`-Xverify:all`).
 
+### DEX → Java — `decompile_java`
+
+```bash
+./agent-ej tool decompile_java path="/tmp/classes.dex" out="/tmp/java_out"
+```
+
+Decompiles every class of a `.dex` image into a Java source tree under `out`
+(one top-level `.java` file per DEX class, package directories from the
+descriptor). Each class is disassembled to smali, lifted through typed
+canonical register variables and a CFG-driven state machine (if/loops/switch
+and try/catch ranges are structurable and compile), with numeric casts,
+`String` concatenation chains, arrays (`fill-array-data`), fields, constructors
+and static initializers. `move-exception` catch handlers use an
+`instanceof` chain plus a generic `throws T` helper so checked exceptions do
+not break compilation. Output compiles with `javac` and runs with the same
+result as the original classes. Classes whose superclass is `java.lang.Enum`
+are skipped (counted in the report); methods with unsupported opcodes
+(`invoke-polymorphic`, `invoke-custom`, method-handle constants) fall back to a
+throwing stub and are counted as skipped.
+
 ### File utilities — hashes, rename, permissions, duplicates, usage, split/join
 
 ```bash
