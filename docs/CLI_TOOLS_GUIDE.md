@@ -383,7 +383,10 @@ and static initializers. `move-exception` catch handlers use an
 `instanceof` chain plus a generic `throws T` helper so checked exceptions do
 not break compilation. Output compiles with `javac` and runs with the same
 result as the original classes. Classes whose superclass is `java.lang.Enum`
-are skipped (counted in the report); methods with unsupported opcodes
+become Java `enum` types: constants are recovered in declaration order from the
+compiler-generated `<clinit>`, while constructors, `values`, `valueOf`, `$values`
+and `$VALUES` are skipped (constructor arguments and constant bodies are not
+lifted); methods with unsupported opcodes
 (`invoke-polymorphic`, `invoke-custom`, method-handle constants) fall back to a
 throwing stub and are counted as skipped.
 
