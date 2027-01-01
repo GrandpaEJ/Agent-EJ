@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [New Released]
 
+## [0.20.0] - 2027-01-01
+
+### Added
+- Native decompile_java: DEX to Java source decompiler (src/decompile/)
+
+
 ## [0.19.0] - 2027-01-01
 
 ### Added
