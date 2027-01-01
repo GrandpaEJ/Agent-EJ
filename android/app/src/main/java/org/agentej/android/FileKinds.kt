@@ -23,6 +23,7 @@ enum class Act(val label: String) {
     MERGE("Merge splits → APK"),
     DEX_BROWSE("Dex editor"),
     DEX2SMALI("Dex2Smali"),
+    DEX_TO_JAR("Dex → JAR"),
     DEX_REPAIR("Repair dex"),
     DEX_INFO("Dex property"),
     ELF("ELF analyzer"),
@@ -82,7 +83,7 @@ object FileKinds {
             else listOf(Act.ARCHIVE, Act.APK_TOOLS, Act.APK_ICON, Act.DEX_BROWSE, Act.INSTALL, Act.DECODE, Act.SIGN, Act.VERIFY_APK, Act.REPAIR_APK, Act.SIGKILL)
         FileKind.SPLITS -> if (inArchive) listOf(Act.ARCHIVE) else listOf(Act.SPLIT_INSTALL, Act.MERGE, Act.ARCHIVE)
         FileKind.DEX -> if (inArchive) listOf(Act.DEX_BROWSE, Act.DEX2SMALI, Act.DEX_INFO, Act.HEX)
-            else listOf(Act.DEX_BROWSE, Act.DEX2SMALI, Act.DEX_REPAIR, Act.DEX_INFO, Act.HEX)
+            else listOf(Act.DEX_BROWSE, Act.DEX2SMALI, Act.DEX_TO_JAR, Act.DEX_REPAIR, Act.DEX_INFO, Act.HEX)
         FileKind.ARSC -> if (inArchive) listOf(Act.ARSC_TRANSLATE, Act.ARSC_STRINGS, Act.HEX)
             else listOf(Act.ARSC_TRANSLATE, Act.ARSC_STRINGS, Act.ARSC_TOML, Act.HEX)
         FileKind.ELF -> listOf(Act.ELF, Act.HEX)

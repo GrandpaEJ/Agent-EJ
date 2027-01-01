@@ -64,6 +64,8 @@ central directory itself, and signing is the C pipeline
 - `AndroidManifest.xml` binary XML decoded to text (and re-encodable)
 - `resources.arsc` string pool listing, in-place string patch, TOML dump
 - DEX class list read straight from the header tables; tap a class for smali;
+  **Dex → JAR** converts a `.dex` file to a JAR of JVM class files next to it
+  (`Native.dexToJar` → `dex_to_jar` in `src/classfile/`);
   multi-dex editor with save-back, search, strings and a recently-opened list
 - Native ELF viewer (`.so`/`.elf`/`.o` or an archive entry): report, sections,
   symbols and `DT_NEEDED`

@@ -22,7 +22,7 @@ listed in `lib/core_sources.txt`).
 | ELF read-only parser / hardening report | done (`src/formats/elf/`) |
 | Signature-check killer, deobfuscation (R8 map + heuristics) | done (`src/android/sigkill/`, `src/android/smali/`) |
 | **Java source decompiler (jadx)** | **missing** |
-| **DEX → JAR (classfile writer)** | done (`src/classfile/`, `dex_to_jar` tool; Java 5 class files, no StackMapTable) |
+| **DEX → JAR (classfile writer)** | done (`src/classfile/`, `dex_to_jar` CLI tool + Android **Dex → JAR** file action; Java 5 class files, no StackMapTable) |
 | **jar2dex (classfile reader → DEX)** | **missing** |
 | **Class-file bytecode translation limits** | DEX→JVM is a register-to-locals linear translation; `fill-array-data` for arrays not created by `new-array`/`filled-new-array` in the same register, `invoke-polymorphic`/`invoke-custom` and method-handle constants are skipped |
 | **JAR / AAR archive aware tools** | partial (plain zip only) |

@@ -85,6 +85,8 @@ object Native {
     /** Search one dex: rows "classIdx\tline\ttext"; null on an invalid query. kind/flags as dex_find.h. */
     external fun dexFind(archive: String, entry: String, kind: Int, query: String, flags: Int, scope: String, limit: Int): Array<String>?
     external fun dexToSmaliDir(archive: String, entry: String?, outDir: String): String
+    /** One DEX file -> a JAR of JVM class files (native classfile writer). */
+    external fun dexToJar(input: String, output: String): String
     external fun readBytes(path: String, offset: Long, max: Int): ByteArray?
 
     // apk
