@@ -7,6 +7,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [New Released]
 
+## [0.17.0] - 2027-01-01
+
+### Added
+- Dex → Java file action in EJ Manager
+
+
 ## [0.16.0] - 2027-01-01
 
 ### Added
