@@ -82,7 +82,7 @@ object FileKinds {
      */
     fun actions(kind: FileKind, inArchive: Boolean, dirHint: DirHint = DirHint.PLAIN): List<Act> = when (kind) {
         FileKind.APK -> if (inArchive) listOf(Act.ARCHIVE, Act.HEX)
-            else listOf(Act.ARCHIVE, Act.APK_TOOLS, Act.APK_ICON, Act.DEX_BROWSE, Act.INSTALL, Act.DECODE, Act.SIGN, Act.VERIFY_APK, Act.REPAIR_APK, Act.SIGKILL)
+            else listOf(Act.ARCHIVE, Act.APK_TOOLS, Act.APK_ICON, Act.DEX_BROWSE, Act.DEX_TO_JAVA, Act.INSTALL, Act.DECODE, Act.SIGN, Act.VERIFY_APK, Act.REPAIR_APK, Act.SIGKILL)
         FileKind.SPLITS -> if (inArchive) listOf(Act.ARCHIVE) else listOf(Act.SPLIT_INSTALL, Act.MERGE, Act.ARCHIVE)
         FileKind.DEX -> if (inArchive) listOf(Act.DEX_BROWSE, Act.DEX2SMALI, Act.DEX_INFO, Act.HEX)
             else listOf(Act.DEX_BROWSE, Act.DEX2SMALI, Act.DEX_TO_JAR, Act.DEX_TO_JAVA, Act.DEX_REPAIR, Act.DEX_INFO, Act.HEX)
