@@ -196,5 +196,6 @@ void dc_free_dcm(dcm *x)
     free(x->cfx.types); x->cfx.types = NULL;
     dcsb_free(&x->body);
     dcsb_free(&x->pre);
+    dcsb_free(&x->ctorb);
     dcpool_free(&x->pool);
 }

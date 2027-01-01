@@ -124,6 +124,11 @@ static int emit_ctor(dcm *x, const smali_insn_t *ins, uint32_t recv,
         } else {
             cur[0] = '\0';
         }
+        if (x->hoist_next) {
+            x->hoist_next = 0;
+            dcsb_add(&x->ctorb, "    %s(%s);\n", strcmp(cur, cls) == 0 ? "this" : "super", args);
+            return 0;
+        }
         dcsb_add(&x->body, "    %s(%s);\n", strcmp(cur, cls) == 0 ? "this" : "super", args);
         return 0;
     }

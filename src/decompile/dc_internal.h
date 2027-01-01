@@ -62,6 +62,9 @@ typedef struct {
     /* output */
     dcsb body;             /* statements / cases */
     dcsb pre;              /* param init statements (outside the state switch) */
+    dcsb ctorb;            /* hoisted super()/this() call of a branched ctor */
+    int ctor_hoist;        /* ctor call is the first insn of block 0, no back edge */
+    int hoist_next;        /* next emitted ctor call goes to ctorb */
     char pend_expr[2048];
     char pend_desc[512];
     int pend_kind;         /* CF_T_* of pending call result, 0 = none */

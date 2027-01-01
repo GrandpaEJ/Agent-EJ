@@ -203,6 +203,7 @@ int dc_emit_blocks(dcm *x)
     int need_sm = x->nb > 1;
     for (uint32_t r = 0; r < x->n_real && !need_sm; r++)
         if (dc_is_branch(x->m->insns[x->orig[r]].op)) need_sm = 1;
+    if (need_sm && x->ctor_hoist) x->hoist_next = 1;
     for (uint32_t b = 0; b < (uint32_t)x->nb && !x->err; b++) {
         catchcl cls[16];
         int ncl = collect_catches(x, b, cls, 16);

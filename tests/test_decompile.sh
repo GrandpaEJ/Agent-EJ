@@ -60,9 +60,21 @@ cat > "$SRC/dc/Fixture.smali" <<'SMALI'
 
 .field public static counter:I = 0x7
 
+.field public v:I
+
 .method public constructor <init>()V
     .registers 1
     invoke-direct {p0}, Ljava/lang/Object;-><init>()V
+    return-void
+.end method
+
+.method public constructor <init>(I)V
+    .registers 2
+    invoke-direct {p0}, Ljava/lang/Object;-><init>()V
+    if-gez p1, :pos
+    neg-int p1, p1
+    :pos
+    iput p1, p0, Ldc/Fixture;->v:I
     return-void
 .end method
 
@@ -195,6 +207,12 @@ cat > "$SRC/dc/Fixture.smali" <<'SMALI'
     sget v1, Ldc/Fixture;->counter:I
     invoke-virtual {v0, v1}, Ljava/io/PrintStream;->println(I)V
     sget-object v0, Ljava/lang/System;->out:Ljava/io/PrintStream;
+    new-instance v1, Ldc/Fixture;
+    const/4 v2, -0x5
+    invoke-direct {v1, v2}, Ldc/Fixture;-><init>(I)V
+    iget v2, v1, Ldc/Fixture;->v:I
+    invoke-virtual {v0, v2}, Ljava/io/PrintStream;->println(I)V
+    sget-object v0, Ljava/lang/System;->out:Ljava/io/PrintStream;
     sget-object v1, Ldc/Color;->B:Ldc/Color;
     invoke-virtual {v1}, Ldc/Color;->nameLen()I
     move-result v3
@@ -286,6 +304,8 @@ grep -q "class Fixture" "$WORK/out/dc/Fixture.java" \
     && grep -q "packed-switch\|switch (" "$WORK/out/dc/Fixture.java" \
     && ok "source structure" || fail "source missing expected members"
 grep -q "ArithmeticException" "$WORK/out/dc/Fixture.java" && ok "catch translated" || fail "no catch"
+grep -q "super();" "$WORK/out/dc/Fixture.java" \
+    && ok "branched constructor hoists super()" || fail "constructor super() missing"
 grep -q "enum Color" "$WORK/out/dc/Color.java" && grep -q "A, B;" "$WORK/out/dc/Color.java" \
     && ok "enum class emitted" || fail "enum not emitted"
 grep -q "static Color values()" "$WORK/out/dc/Color.java" \
@@ -336,7 +356,7 @@ if [ -n "$JAVAC" ] && [ -n "$JAVA" ]; then
         fail "javac failed: $(head -3 "$WORK/javac.log")"
     fi
     if "$JAVA" -cp "$WORK/cls" dc.Fixture > "$WORK/run.txt" 2>"$WORK/run.err"; then
-        printf '5\n81\nzero\none\nbig\n25\n-1\n7\nv=ab\n7\n1\n' > "$WORK/expect.txt"
+        printf '5\n81\nzero\none\nbig\n25\n-1\n7\nv=ab\n7\n5\n1\n' > "$WORK/expect.txt"
         diff -q "$WORK/expect.txt" "$WORK/run.txt" >/dev/null \
             && ok "runtime output matches" \
             || fail "runtime differs: $(tr '\n' ' ' < "$WORK/run.txt")"

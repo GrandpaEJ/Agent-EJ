@@ -75,6 +75,27 @@ void dc_emit_param_init(dcm *x)
     }
 }
 
+/* A branched constructor can still use the state machine when the super()/
+ * this() call is instruction 0 of block 0 and nothing jumps back to it. */
+static int ctor_hoist_ok(dcm *x)
+{
+    if (!x->is_ctor || x->nb <= 1) return 0;
+    if (x->bstart[0] >= x->bend[0]) return 0;
+    const smali_insn_t *i0 = &x->m->insns[x->orig[x->bstart[0]]];
+    if (i0->op != 0x70 && i0->op != 0x76) return 0;
+    if (!i0->ref_str || !strstr(i0->ref_str, "-><init>")) return 0;
+    uint32_t recv = 0;
+    if (cf_invoke_reg_at(i0, 0, x->regs, x->ins_count, &recv) != 0) return 0;
+    if (recv != x->this_reg) return 0;
+    for (uint32_t r = 0; r < x->n_real; r++) {
+        const smali_insn_t *in = &x->m->insns[x->orig[r]];
+        if (!dc_is_branch(in->op)) continue;
+        int32_t t = dc_label_real(x, in->label_target);
+        if (t >= 0 && x->rblock[t] == 0) return 0;
+    }
+    return 1;
+}
+
 int dc_method_emit(dcm *x, dcsb *out, const char *class_simple, int *unsupported)
 {
     smali_method_def_t *m = x->m;
@@ -134,8 +155,10 @@ int dc_method_emit(dcm *x, dcsb *out, const char *class_simple, int *unsupported
         dcsb_add(&hdr, "    private static void __ejClinit()");
     }
     if (dc_analyze(x) != 0) dc_fail(x, "analysis failed");
-    if (!x->err && x->is_ctor && x->nb > 1)
-        dc_fail(x, "constructor with branches");
+    if (!x->err && x->is_ctor && x->nb > 1) {
+        x->ctor_hoist = ctor_hoist_ok(x);
+        if (!x->ctor_hoist) dc_fail(x, "constructor call not first");
+    }
     dc_emit_param_init(x);
     if (!x->err) dc_emit_blocks(x);
     if (x->err) {
@@ -154,8 +177,9 @@ int dc_method_emit(dcm *x, dcsb *out, const char *class_simple, int *unsupported
     int need_sm = x->nb > 1;
     for (uint32_t r = 0; r < x->n_real && !need_sm; r++)
         if (dc_is_branch(x->m->insns[x->orig[r]].op)) need_sm = 1;
+    if (x->ctor_hoist && x->ctorb.len) dcsb_add(out, "%s", x->ctorb.buf);
     size_t first = 0;
-    if (x->is_ctor && x->body.buf && !need_sm) {
+    if (x->is_ctor && x->body.buf && !need_sm && !x->ctor_hoist) {
         /* explicit super()/this() must precede local declarations */
         char *nl = memchr(x->body.buf, '\n', x->body.len);
         first = nl ? (size_t)(nl - x->body.buf) + 1 : x->body.len;
